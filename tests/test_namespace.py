@@ -159,6 +159,16 @@ def test_download_namespace_dataset():
     assert list_local_namespaces() == ["D4RL", "D4RL/kitchen"]
 
 
+def test_download_namespace_dataset_from_remote_path(monkeypatch):
+    kitchen_complete = get_latest_compatible_dataset_id("D4RL/kitchen", "complete")
+    # Any lookup that ignores the dataset's own remote fails on this one.
+    monkeypatch.setenv("MINARI_REMOTE", "unused://remote")
+
+    minari.download_dataset(f"hf://farama-minari/{kitchen_complete}")
+    assert set(minari.list_local_datasets().keys()) == {kitchen_complete}
+    assert list_local_namespaces() == ["D4RL", "D4RL/kitchen"]
+
+
 @pytest.mark.parametrize("namespace", ["D4RL/door", "D4RL/pen"])
 def test_download_namespace_metadata(namespace):
     assert len(list_local_namespaces()) == 0
