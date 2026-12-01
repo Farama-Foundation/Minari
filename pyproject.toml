@@ -35,8 +35,8 @@ dependencies = [
 dynamic = ["version"]
 
 [project.optional-dependencies]
-arrow = ["pyarrow"]
-hdf5 = ["h5py>=3.8.0"]
+arrow = ["pyarrow", "pillow"]
+hdf5 = ["h5py>=3.8.0", "pillow"]
 gcs = ["google-cloud-storage>=2.5.0", "tqdm"]
 hf = ["huggingface_hub"]
 create = ["jax[cpu]"]
