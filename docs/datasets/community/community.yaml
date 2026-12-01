@@ -10,3 +10,6 @@
 
 - dataset_group: hf://lukasz-sawala-goat/Farama-Antmaze-v5
   display_name: AntMaze-v5
+
+- dataset_group: hf://tradefloordev/tradefloor
+  display_name: Tradefloor
