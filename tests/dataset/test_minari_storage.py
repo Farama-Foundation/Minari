@@ -247,6 +247,41 @@ def test_add_episodes_with_nested_infos(tmp_dataset_dir, data_format):
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
+def test_string_infos_round_trip(tmp_dataset_dir, data_format):
+    action_space = spaces.Box(-1, 1, shape=(2,))
+    observation_space = spaces.Box(-1, 1, shape=(3,))
+    steps_per_episode = 3
+    words = ["start", "pick", "place", "d\u00e9j\u00e0 vu"]
+
+    def _info(step):
+        return {"phase": words[step], "nested": {"label": words[step].upper()}}
+
+    buffer = EpisodeBuffer(observations=observation_space.sample(), infos=_info(0))
+    for i in range(1, steps_per_episode + 1):
+        step_data: StepData = {
+            "observation": observation_space.sample(),
+            "action": action_space.sample(),
+            "reward": 0.0,
+            "terminated": i == steps_per_episode,
+            "truncated": False,
+            "info": _info(i),
+        }
+        buffer = buffer.add_step_data(step_data)
+
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=observation_space,
+        action_space=action_space,
+        data_format=data_format,
+    )
+    storage.update_episodes([buffer])
+
+    infos = next(iter(storage.get_episodes([0])))["infos"]
+    assert list(infos["phase"]) == words
+    assert list(infos["nested"]["label"]) == [word.upper() for word in words]
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
 def test_get_episodes_from_iterator(tmp_dataset_dir, data_format):
     observation_space = spaces.Box(-1, 1, shape=(3,))
     action_space = spaces.Discrete(4)
