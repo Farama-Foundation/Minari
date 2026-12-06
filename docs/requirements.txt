@@ -9,3 +9,5 @@ pyvirtualdisplay
 absl-py
 moviepy
 PyYAML
+sphinx-sitemap>=2.6
+sphinx-markdown-builder>=0.6
