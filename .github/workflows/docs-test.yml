@@ -27,8 +27,8 @@ jobs:
       - name: Build documentation
         run: sphinx-build -b dirhtml -v docs _build
 
-      - name: Run markdown documentation tests
-        run: pytest tests/test_docs.py
+      - name: Run documentation tests
+        run: pytest tests/test_docs.py tests/test_docs_gifs.py
 
       - name: Install tutorial dependencies
         run: pip install -r docs/tutorials/requirements.txt

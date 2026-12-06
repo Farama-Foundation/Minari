@@ -15,10 +15,10 @@
 # sys.path.insert(0, os.path.abspath('.'))
 
 # -- Project information -----------------------------------------------------
-import glob
 import os
 import re
 import shutil
+from pathlib import Path
 
 import sphinx_gallery.gen_rst
 
@@ -127,7 +127,9 @@ sphinx_gallery_conf = {
 sphinx_github_changelog_token = os.environ.get("SPHINX_GITHUB_CHANGELOG_TOKEN")
 
 
-def move_404(app, _):
+def move_404(app, exception):
+    if exception is not None or app.builder.name != "dirhtml":
+        return
     src = app.outdir.joinpath("404/index.html")
     dst = app.outdir.joinpath("404.html")
     shutil.move(src, dst)
@@ -140,13 +142,17 @@ def move_404(app, _):
         fp.write(content)
 
 
-def move_dataset_gifs(app, _):
-    gif_pathname = app.srcdir.joinpath("datasets", "**", "*.gif")
-    for file in list(glob.glob(str(gif_pathname), recursive=True)):
-        dest_path = app.outdir + file[len(app.srcdir) :]
-        shutil.copy(file, dest_path)
+def copy_dataset_gifs(app, exception):
+    """Keep published GIF URLs available for subsequent builds to cache."""
+    if exception is not None or app.builder.name != "dirhtml":
+        return
+    srcdir = Path(app.srcdir)
+    for gif_path in srcdir.joinpath("datasets").rglob("*.gif"):
+        destination = Path(app.outdir) / gif_path.relative_to(srcdir)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(gif_path, destination)
 
 
 def setup(app):
     app.connect("build-finished", move_404)
-    app.connect("build-finished", move_dataset_gifs)
+    app.connect("build-finished", copy_dataset_gifs)
