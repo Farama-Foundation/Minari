@@ -7,5 +7,6 @@ sphinx_gallery==0.22.1
 celshast
 pyvirtualdisplay
 absl-py
+imageio
 moviepy
 PyYAML

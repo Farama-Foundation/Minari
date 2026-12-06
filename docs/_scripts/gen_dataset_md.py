@@ -6,6 +6,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import tempfile
 import venv
 import warnings
 from collections import defaultdict
@@ -25,6 +26,9 @@ from minari.utils import get_dataset_spec_dict
 
 DATASET_FOLDER = pathlib.Path(__file__).parent.parent.joinpath("datasets")
 NAMESPACE_CONTENTS = defaultdict(OrderedDict)
+GIF_CACHE_URL = (
+    "https://raw.githubusercontent.com/Farama-Foundation/Minari/gh-pages/main/datasets"
+)
 
 NO_ENV_MSG = """
 ```{eval-rst}
@@ -94,6 +98,7 @@ This environment can be recovered from the Minari dataset as follows:
 
 def main():
     os.environ["TQDM_DISABLE"] = "1"
+    DATASET_FOLDER.mkdir(parents=True, exist_ok=True)
 
     def short_desc(desc: str) -> str:
         match = re.search(
@@ -141,22 +146,35 @@ def main():
     del os.environ["TQDM_DISABLE"]
 
 
-def _generate_gif(dataset_id: str, gif_name: str, python_path: pathlib.Path):
+def _get_cached_gif(dataset_id: str, gif_path: pathlib.Path) -> bool:
     try:
-        minari.download_dataset(dataset_id)
-        subprocess.check_call(
-            [
-                python_path,
-                generate_gif.__file__,
-                f"--dataset_id={dataset_id}",
-                f"--path={DATASET_FOLDER}",
-            ]
-        )
-        minari.delete_dataset(dataset_id)
-        return f'<img src="../{gif_name}.gif" width="200" style="display: block; margin:0 auto"/>'
+        response = requests.get(f"{GIF_CACHE_URL}/{dataset_id}.gif", timeout=10)
+    except requests.RequestException:
+        return False
+    if not response.ok or not response.content.startswith((b"GIF87a", b"GIF89a")):
+        return False
+    gif_path.parent.mkdir(parents=True, exist_ok=True)
+    gif_path.write_bytes(response.content)
+    return True
+
+
+def _generate_gif(dataset_id: str, python_path: pathlib.Path) -> bool:
+    try:
+        with tempfile.TemporaryDirectory() as datasets_path:
+            subprocess.check_call(
+                [
+                    python_path,
+                    generate_gif.__file__,
+                    f"--dataset_id={dataset_id}",
+                    f"--path={DATASET_FOLDER}",
+                    "--download",
+                ],
+                env={**os.environ, "MINARI_DATASETS_PATH": datasets_path},
+            )
+        return True
     except Exception as e:
         warnings.warn(f"Failed to generate gif for {dataset_id}: {e}")
-        return None
+        return False
 
 
 def _generate_dataset_page(arg):
@@ -166,30 +184,28 @@ def _generate_dataset_page(arg):
 
     venv_name = f"venv_{dataset_id.replace('/', '_')}"
     venv.create(venv_name, with_pip=True)
-    python_path = pathlib.Path(venv_name) / "bin" / "python"
-    pip_path = pathlib.Path(venv_name) / "bin" / "pip"
+    if os.name == "nt":
+        python_path = pathlib.Path(venv_name, "Scripts", "python.exe")
+    else:
+        python_path = pathlib.Path(venv_name, "bin", "python")
     requirements = [
-        "minari[gcs,hdf5] @ git+https://github.com/Farama-Foundation/Minari.git",
+        "minari[arrow,gcs,hdf5,hf] @ git+https://github.com/Farama-Foundation/Minari.git",
         "imageio",
         "absl-py",
     ]
     requirements.extend(metadata.get("requirements", []))
-    req_args = [pip_path, "install", *requirements]
+    req_args = [python_path, "-m", "pip", "install", *requirements]
     subprocess.check_call(req_args, stdout=subprocess.DEVNULL)
     logging.info(f"Installed requirements for {dataset_id}")
 
-    gif_url = f"https://github.com/Farama-Foundation/Minari/blob/gh-pages/main/datasets/{dataset_id}.gif"
-    response = requests.get(gif_url)
-    if response.status_code == 200:
-        with open(f"{DATASET_FOLDER}/{dataset_id}.gif", "wb") as f:
-            f.write(response.content)
-        img_link_str = f'<img src="../{versioned_name}.gif" width="200" style="display: block; margin:0 auto"/>'
-    else:
-        img_link_str = _generate_gif(dataset_id, versioned_name, python_path)
-
-    env_docs = """"""
     env_spec = metadata.get("env_spec")
     eval_env_spec = metadata.get("eval_env_spec")
+    gif_path = DATASET_FOLDER / f"{dataset_id}.gif"
+    has_gif = _get_cached_gif(dataset_id, gif_path) or (
+        env_spec is not None and _generate_gif(dataset_id, python_path)
+    )
+
+    env_docs = """"""
 
     if env_spec is None and eval_env_spec is None:
         env_docs += NO_ENV_MSG
@@ -241,8 +257,10 @@ def _generate_dataset_page(arg):
     content += f"# {dataset_name.title()}"
     content += "\n\n"
 
-    if img_link_str is not None:
-        content += img_link_str
+    if has_gif:
+        content += f"```{{image}} /datasets/{dataset_id}.gif\n"
+        content += f":alt: Replay of recorded episodes in {versioned_name}\n"
+        content += ":width: 200px\n:align: center\n```"
         content += "\n\n"
     if "description" in metadata:
         content += "## Description"
@@ -257,9 +275,8 @@ def _generate_dataset_page(arg):
     content += env_docs
 
     dataset_md_path = DATASET_FOLDER.joinpath(dataset_id + ".md")
-    file = open(dataset_md_path, "w", encoding="utf-8")
-    file.write(content)
-    file.close()
+    dataset_md_path.parent.mkdir(parents=True, exist_ok=True)
+    dataset_md_path.write_text(content, encoding="utf-8")
 
     logging.info(f"Generated dataset page for {dataset_id}")
     shutil.rmtree(venv_name)
