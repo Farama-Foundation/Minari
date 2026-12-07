@@ -11,7 +11,7 @@
 <link rel="index" title="Index" href="../../genindex/" /><link rel="search" title="Search" href="../../search/" /><link rel="next" title="Minari CLI" href="../minari_cli/" /><link rel="prev" title="&lt;no title&gt;" href="../../" />
         <link rel="canonical" href="https://minari.farama.org/content/basic_usage.html" />
 
-    <link rel="shortcut icon" href="../../_static/favicon.svg"/><!-- Generated with Sphinx 7.4.7 and Celshast 0.0.2 -->
+    <link rel="shortcut icon" href="../../_static/favicon.svg"/><!-- Generated with Sphinx 7.4.7 and Celshast 0.0.3 -->
         <title>Basic Usage - Minari Documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=8f2a1f02" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/celshast.css?v=c1bb3f29" />
@@ -19,7 +19,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-binder.css?v=f4aeca0c" />
     <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
     <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
-    <link rel="stylesheet" type="text/css" href="../../_static/styles/celshast-extensions.css?v=88aa31df" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/celshast-extensions.css?v=229a3378" />
     <link rel="stylesheet" type="text/css" href="../../_static/css/termynal.css?v=d6ad0c61" />
     <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css?v=16dd5f1b" />
     <link rel="stylesheet" type="text/css" href="../../_static/css/directory_tree.css?v=083c6588" />
@@ -1254,7 +1254,7 @@ To use your own server with Minari, set the <code class="docutils literal notran
 </section>
 <section id="load-local-datasets">
 <h3>Load Local Datasets<a class="headerlink" href="#load-local-datasets" title="Link to this heading">¶</a></h3>
-<p>Minari will only be able to load datasets that are stored in your <a class="reference external" href="/content/dataset_standards">local root directory</a> . To list the local datasets, use the list command:</p>
+<p>Minari will only be able to load datasets that are stored in your <a class="reference internal" href="../dataset_standards/"><span class="doc">local root directory</span></a> . To list the local datasets, use the list command:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>minari<span class="w"> </span>list<span class="w"> </span><span class="nb">local</span>
 </pre></div>
 </div>
@@ -1448,7 +1448,7 @@ minari<span class="w"> </span>list<span class="w"> </span><span class="nb">local
 <h2>Create Minari Dataset<a class="headerlink" href="#create-minari-dataset" title="Link to this heading">¶</a></h2>
 <section id="collecting-data">
 <h3>Collecting Data<a class="headerlink" href="#collecting-data" title="Link to this heading">¶</a></h3>
-<p>Minari can abstract the data collection process. This is achieved by using the <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> wrapper which stores the environments stepping data in internal memory buffers before saving the dataset into disk. The <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> wrapper can also perform caching by scheduling the amount of episodes or steps that are stored in-memory before saving the data in a temporary <a class="reference external" href="/content/dataset_standards">Minari dataset file</a> . This wrapper also computes relevant metadata of the dataset while collecting the data.</p>
+<p>Minari can abstract the data collection process. This is achieved by using the <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> wrapper which stores the environments stepping data in internal memory buffers before saving the dataset into disk. The <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> wrapper can also perform caching by scheduling the amount of episodes or steps that are stored in-memory before saving the data in a temporary <a class="reference internal" href="../dataset_standards/"><span class="doc">Minari dataset file</span></a> . This wrapper also computes relevant metadata of the dataset while collecting the data.</p>
 <p>The wrapper is very simple to initialize:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">minari</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataCollector</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">gymnasium</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gym</span>
@@ -1462,7 +1462,7 @@ minari<span class="w"> </span>list<span class="w"> </span><span class="nb">local
 <section id="save-dataset">
 <h3>Save Dataset<a class="headerlink" href="#save-dataset" title="Link to this heading">¶</a></h3>
 <p>To create a Minari dataset first we need to step the environment with a given policy to allow the <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> to record the data that will comprise the dataset. This is as simple as just looping through the Gymansium MDP API. For our example we will loop through <code class="docutils literal notranslate"><span class="pre">100</span></code> episodes of the <code class="docutils literal notranslate"><span class="pre">'CartPole-v1'</span></code> environment with a random policy.</p>
-<p>Finally, we need to create the Minari dataset and give it a name id. This is done by calling the <a class="reference internal" href="../../api/data_collector/#minari.DataCollector.create_dataset" title="minari.DataCollector.create_dataset"><code class="xref py py-func docutils literal notranslate"><span class="pre">minari.DataCollector.create_dataset()</span></code></a> Minari function which will move the temporary data recorded in the <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> environment to a permanent location in the <a class="reference external" href="/content/dataset_standards">local Minari root path</a> with the Minari dataset standard structure.</p>
+<p>Finally, we need to create the Minari dataset and give it a name id. This is done by calling the <a class="reference internal" href="../../api/data_collector/#minari.DataCollector.create_dataset" title="minari.DataCollector.create_dataset"><code class="xref py py-func docutils literal notranslate"><span class="pre">minari.DataCollector.create_dataset()</span></code></a> Minari function which will move the temporary data recorded in the <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> environment to a permanent location in the <a class="reference internal" href="../dataset_standards/"><span class="doc">local Minari root path</span></a> with the Minari dataset standard structure.</p>
 <p>Extending the code example for the <code class="docutils literal notranslate"><span class="pre">'CartPole-v1'</span></code> environment we can create the Minari dataset as follows:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">minari</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">gymnasium</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gym</span>
@@ -1741,7 +1741,7 @@ minari<span class="w"> </span>list<span class="w"> </span><span class="nb">local
     <script src="../../_static/documentation_options.js?v=2973651e"></script>
     <script src="../../_static/doctools.js?v=9a2dae69"></script>
     <script src="../../_static/sphinx_highlight.js?v=dc90522c"></script>
-    <script src="../../_static/scripts/celshast.js?v=704c8ef9"></script>
+    <script src="../../_static/scripts/celshast.js?v=87571037"></script>
     <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
     <script src="../../_static/js/termynal.js?v=ff4c6923"></script>
     <script src="../../_static/js/custom.js?v=a0ed09ce"></script>

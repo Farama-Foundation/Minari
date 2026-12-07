@@ -11,7 +11,7 @@
 <link rel="index" title="Index" href="../../../genindex/" /><link rel="search" title="Search" href="../../../search/" /><link rel="next" title="Using Datasets" href="../../using_datasets/" /><link rel="prev" title="Collecting a subset of a dictionary space with StepDataCallback" href="../observation_space_subseting/" />
         <link rel="canonical" href="https://minari.farama.org/tutorials/dataset_creation/point_maze_dataset.html" />
 
-    <link rel="shortcut icon" href="../../../_static/favicon.svg"/><!-- Generated with Sphinx 7.4.7 and Celshast 0.0.2 -->
+    <link rel="shortcut icon" href="../../../_static/favicon.svg"/><!-- Generated with Sphinx 7.4.7 and Celshast 0.0.3 -->
         <title>PointMaze D4RL dataset - Minari Documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=8f2a1f02" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/celshast.css?v=c1bb3f29" />
@@ -19,7 +19,7 @@
     <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery-binder.css?v=f4aeca0c" />
     <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
     <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
-    <link rel="stylesheet" type="text/css" href="../../../_static/styles/celshast-extensions.css?v=88aa31df" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/styles/celshast-extensions.css?v=229a3378" />
     <link rel="stylesheet" type="text/css" href="../../../_static/css/termynal.css?v=d6ad0c61" />
     <link rel="stylesheet" type="text/css" href="../../../_static/css/custom.css?v=16dd5f1b" />
     <link rel="stylesheet" type="text/css" href="../../../_static/css/directory_tree.css?v=083c6588" />
@@ -1209,7 +1209,7 @@ MuJoCo python bindings.</p>
 <dl class="simple">
 <dt>Lets start by breaking down the steps to generate these datasets:</dt><dd><ol class="arabic simple">
 <li><p>First we need to create a planner that outputs a trajectory of waypoints that the agent can follow to reach the goal from its initial location in the maze. We will be using
-<a class="reference external" href="https://towardsdatascience.com/fundamental-iterative-methods-of-reinforcement-learning-df8ff078652a">Q-Value Iteration</a> [2] to solve the discrete grid maze, same as in D4RL.</p></li>
+Q-Value Iteration [2] to solve the discrete grid maze, same as in D4RL.</p></li>
 <li><p>Then we also need to generate the actions so that the agent can follow the waypoints of the trajectory. For this purpose D4RL implements a PD controller.</p></li>
 <li><p>Finally, to create the Minari dataset, we will wrap the environment with a <a class="reference internal" href="../../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> and step through it by generating actions with the path planner and waypoint controller.</p></li>
 </ol>
@@ -1591,7 +1591,7 @@ collect for our dataset and we don’t want the environment to get <code class="
 <p>[1] Fu, Justin, et al. ‘D4RL: Datasets for Deep Data-Driven Reinforcement Learning’.
 CoRR, vol. abs/2004.07219, 2020, <a class="reference external" href="https://arxiv.org/abs/2004.07219">https://arxiv.org/abs/2004.07219</a>..</p>
 <p>[2] Lambert, Nathan. ‘Fundamental Iterative Methods of Reinforcement Learnin’.
-Apr 8, 2020, <a class="reference external" href="https://towardsdatascience.com/fundamental-iterative-methods-of-reinforcement-learning-df8ff078652a">https://towardsdatascience.com/fundamental-iterative-methods-of-reinforcement-learning-df8ff078652a</a></p>
+Towards Data Science, Apr 8, 2020.</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-tutorials-dataset-creation-point-maze-dataset-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../../../_downloads/e07dbac5507bc55a4140a567f8213c9a/point_maze_dataset.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">point_maze_dataset.ipynb</span></code></a></p>
@@ -1776,7 +1776,7 @@ Apr 8, 2020, <a class="reference external" href="https://towardsdatascience.com/
     <script src="../../../_static/documentation_options.js?v=2973651e"></script>
     <script src="../../../_static/doctools.js?v=9a2dae69"></script>
     <script src="../../../_static/sphinx_highlight.js?v=dc90522c"></script>
-    <script src="../../../_static/scripts/celshast.js?v=704c8ef9"></script>
+    <script src="../../../_static/scripts/celshast.js?v=87571037"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
     <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
