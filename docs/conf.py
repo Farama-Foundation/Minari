@@ -128,6 +128,9 @@ sphinx_github_changelog_token = os.environ.get("SPHINX_GITHUB_CHANGELOG_TOKEN")
 
 
 def move_404(app, _):
+    if app.builder.name != "dirhtml":
+        return
+
     src = app.outdir.joinpath("404/index.html")
     dst = app.outdir.joinpath("404.html")
     shutil.move(src, dst)
@@ -141,6 +144,9 @@ def move_404(app, _):
 
 
 def move_dataset_gifs(app, _):
+    if app.builder.name != "dirhtml":
+        return
+
     gif_pathname = app.srcdir.joinpath("datasets", "**", "*.gif")
     for file in list(glob.glob(str(gif_pathname), recursive=True)):
         dest_path = app.outdir + file[len(app.srcdir) :]
@@ -150,3 +156,12 @@ def move_dataset_gifs(app, _):
 def setup(app):
     app.connect("build-finished", move_404)
     app.connect("build-finished", move_dataset_gifs)
+
+
+# -- Link check (`python docs/_scripts/linkcheck.py`) ---------------------------
+
+linkcheck_timeout = 30
+linkcheck_retries = 2
+# GitHub renders line and heading anchors with JavaScript, so they can't be checked;
+# pytorch.org/docs/stable/ is a redirect page without the anchors
+linkcheck_anchors_ignore_for_url = [r"https://github\.com/", r"https://pytorch\.org/"]
