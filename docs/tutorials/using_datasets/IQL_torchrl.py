@@ -17,7 +17,7 @@ Implicit Q-Learning with TorchRL
 # - The basics of Implicit Q-Learning (IQL).
 # - Setting up an IQL training loop and training an agent.
 #
-# The IQL implementation here is based in part on the `offline IQL example script <https://github.com/pytorch/rl/blob/main/examples/iql/iql_offline.py>`_ in TorchRL. Other offline RL algorithms are available there as well.
+# The IQL implementation here is based in part on the `offline IQL example script <https://github.com/pytorch/rl/blob/main/sota-implementations/iql/iql_offline.py>`_ in TorchRL. Other offline RL algorithms are available there as well.
 
 # %%
 # Pre-requisites

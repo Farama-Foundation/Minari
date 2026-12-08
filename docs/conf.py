@@ -201,3 +201,12 @@ def setup(app):
     app.connect("build-finished", move_404)
     app.connect("build-finished", move_dataset_gifs)
     app.connect("html-page-context", add_agent_links)
+
+
+# -- Link check (`python docs/_scripts/linkcheck.py`) ---------------------------
+
+linkcheck_timeout = 30
+linkcheck_retries = 2
+# GitHub renders line and heading anchors with JavaScript, so they can't be checked;
+# pytorch.org/docs/stable/ is a redirect page without the anchors
+linkcheck_anchors_ignore_for_url = [r"https://github\.com/", r"https://pytorch\.org/"]
