@@ -82,6 +82,10 @@ The Minari storage format supports the following observation and action spaces:
 
 Spaces are serialized to a JSON format when saving to disk. This serialization supports all space types supported by Minari, and aims to be both human, and machine readable.
 
+Serialization preserves the order of `Dict` fields and `Text` characters, so flattened observations and actions keep their encoding when a dataset is created and loaded. A `Text` charset supplied as a string, such as `"NESW"`, retains that character order.
+
+Existing datasets continue to use the charset order stored in their metadata. If an earlier dataset stored a sorted charset, its original order cannot be recovered from that metadata alone.
+
 ## EpisodeData Structure
 
 A Minari dataset is encapsulated in the `MinariDataset` class which allows for iterating and sampling through episodes which are defined as `EpisodeData` data class. Take the following example where we load the `D4RL/door/human-v2` dataset and randomly sample 10 episodes:
