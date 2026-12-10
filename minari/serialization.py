@@ -19,7 +19,7 @@ _DISCRETE_ACCEPTS_DTYPE = (
 
 @singledispatch
 def serialize_space(space: spaces.Space, to_string=True) -> Union[Dict, str]:
-    """Serialize a Gymnasium space, preserving Dict field order for flattening."""
+    """Serialize a Gymnasium space, preserving field and character order."""
     raise NotImplementedError(f"No serialization method available for {space}")
 
 
@@ -109,7 +109,7 @@ def _serialize_text(space: spaces.Text, to_string=True) -> Union[Dict, str]:
         "type": "Text",
         "max_length": space.max_length,
         "min_length": space.min_length,
-        "charset": space.characters,
+        "charset": "".join(space.character_list),
     }
 
     if to_string:
