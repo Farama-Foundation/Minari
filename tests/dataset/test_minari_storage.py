@@ -162,6 +162,54 @@ def test_dict_space_order_survives_storage_reload(tmp_dataset_dir, data_format):
         )
 
 
+def _assert_key_order(value, space):
+    if isinstance(space, spaces.Dict):
+        assert list(value.keys()) == list(space.spaces.keys())
+        for key, subspace in space.spaces.items():
+            _assert_key_order(value[key], subspace)
+    elif isinstance(space, spaces.Tuple):
+        for subvalue, subspace in zip(value, space.spaces):
+            _assert_key_order(subvalue, subspace)
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_dict_space_order_survives_episode_read(tmp_dataset_dir, data_format):
+    nested = spaces.Dict(
+        OrderedDict(
+            [
+                ("velocity", spaces.Box(-1, 1, shape=(1,))),
+                ("position", spaces.Box(-1, 1, shape=(2,))),
+            ]
+        )
+    )
+    observation_space = spaces.Dict(
+        OrderedDict(
+            [
+                ("velocity", spaces.Box(-1, 1, shape=(1,))),
+                ("position", nested),
+                ("camera", spaces.Tuple((nested, spaces.Discrete(3)))),
+            ]
+        )
+    )
+    action_space = spaces.Dict(
+        OrderedDict([("throttle", spaces.Discrete(3)), ("brake", nested)])
+    )
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=observation_space,
+        action_space=action_space,
+        data_format=data_format,
+    )
+    storage.update_episodes(
+        [_generate_episode_buffer(observation_space, action_space, length=5)]
+    )
+
+    episode = next(iter(storage.get_episodes([0])))
+
+    _assert_key_order(episode["observations"], observation_space)
+    _assert_key_order(episode["actions"], action_space)
+
+
 @pytest.mark.parametrize("data_format", get_storage_keys())
 @pytest.mark.parametrize(
     "observation_space",
