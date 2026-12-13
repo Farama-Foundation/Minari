@@ -1,4 +1,5 @@
 import dataclasses
+import os
 
 import gymnasium as gym
 import numpy as np
@@ -11,6 +12,7 @@ from minari import DataCollector, MinariDataset, StepData
 from minari.data_collector import EpisodeBuffer
 from minari.dataset._storages import get_storage_keys
 from minari.dataset.minari_storage import is_image_space
+from minari.storage.datasets_root_dir import get_dataset_path
 from tests.common import (
     cartpole_test_dataset,
     check_data_integrity,
@@ -457,3 +459,46 @@ def test_generate_big_episode(data_format):
     assert buffer_infos is not None
     assert np.all(dataset[0].infos["info1"] == buffer_infos["info1"])
     assert np.all(dataset[0].infos["info2"] == buffer_infos["info2"])
+
+
+@pytest.mark.parametrize(
+    "bad_kwargs",
+    [
+        {},
+        {"env": "CartPole-v1", "eval_env": 1},
+        {
+            "env": "CartPole-v1",
+            "expert_policy": lambda obs: 0,
+            "ref_max_score": 500.0,
+        },
+    ],
+)
+def test_failed_create_dataset_from_buffers_leaves_no_directory(bad_kwargs):
+    dataset_id = "cartpole/test-v0"
+
+    with pytest.raises(ValueError):
+        minari.create_dataset_from_buffers(dataset_id, buffer=[], **bad_kwargs)
+
+    assert not os.path.exists(get_dataset_path(dataset_id))
+
+    dataset = minari.create_dataset_from_buffers(
+        dataset_id, buffer=[], env="CartPole-v1"
+    )
+    assert isinstance(dataset, MinariDataset)
+    assert dataset_id in minari.list_local_datasets()
+
+    check_load_and_delete_dataset(dataset_id)
+
+
+def test_create_dataset_from_buffers_with_existing_id_keeps_existing_dataset():
+    dataset_id = "cartpole/test-v0"
+    env = gym.make("CartPole-v1")
+    buffer = get_sample_buffer_for_dataset_from_env(env, 1)
+    minari.create_dataset_from_buffers(dataset_id, buffer=buffer, env=env)
+
+    with pytest.raises(ValueError, match="already exists"):
+        minari.create_dataset_from_buffers(dataset_id, buffer=buffer, env=env)
+
+    assert minari.load_dataset(dataset_id).total_episodes == 1
+    check_load_and_delete_dataset(dataset_id)
+    env.close()
