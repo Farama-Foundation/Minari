@@ -106,6 +106,10 @@ The `sampled_episodes` variable will be a list of 10 `EpisodeData` elements, eac
 
 As mentioned in the `Supported Spaces` section, many different observation and action spaces are supported so the data type for these fields are dependent on the environment being used.
 
-Moreover, when creating a dataset with `DataCollector`, if the `DataCollector` is initialized with `record_infos=True`, an info dict must be provided from every call to the environment's `step` and `reset` function. The keys of the info dictionary can change from one step to another, as is the case when an environment returns fewer infos from `reset` than from `step`, or when a wrapper only adds an info at the end of an episode. Each info is stored with one entry for every observation of the episode, and the entries of the steps that did not provide it are filled with `NaN`. Because of this filling, integer and boolean infos that are not provided at every step are stored as `float64`, while floating-point infos keep their data type. An info that no step of an episode provides is not stored for that episode. Only numeric infos can be filled; for other infos, or to fill the missing values differently, we provide the `StepDataCallback` which can modify the infos so they have the same structure at every step.
+With `DataCollector(env, record_infos=True)`, the environment must return an info dictionary from `reset` and every `step`. Keys for numeric scalars or arrays can appear and disappear in this dictionary or its nested dictionaries. For example, `RecordEpisodeStatistics` adds the `episode` key only on the last step.
+
+Minari stores one entry per observation and fills missing values with `NaN`. Floating-point values keep their dtype. Integers and booleans become `float64` if they need padding. A key that never appears in an episode is absent from that episode's `infos`.
+
+If a key holds a list and is missing on some steps, use a `StepDataCallback` to convert the list to a NumPy array. You can also use this callback to keep dictionary keys inside tuples consistent or to choose a different fill value.
 
 Other optional attributes of the episode, such as reset `seed` and `options`, can be found in the episode metadata using `MinariStorage.get_episode_metadata`.

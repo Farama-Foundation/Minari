@@ -179,10 +179,32 @@ def test_pad_infos_rejects_non_numeric_values():
         buffer.add_step_data(_step_data({}))
 
 
-def test_pad_infos_rejects_list_values():
-    buffer = EpisodeBuffer(
-        observations=np.zeros(1, dtype=np.float32), infos={"pair": [1.0, 2.0]}
-    )
-    buffer = buffer.add_step_data(_step_data({"pair": [3.0, 4.0]}))
+@pytest.mark.parametrize(
+    "reset_info, step_infos",
+    [
+        ({"pair": [1.0, 2.0]}, [{}]),
+        ({}, [{"pair": [1.0, 2.0]}]),
+        ({"pair": [1.0, 2.0]}, [{"pair": [3.0, 4.0]}, {}]),
+        ({"pair": []}, [{"pair": []}, {}]),
+        ({"pair": [(1, 2)]}, [{"pair": [(3, 4)]}, {}]),
+        ({}, [{}, {"pair": {"values": [1.0, 2.0]}}]),
+    ],
+)
+def test_pad_infos_rejects_list_values(reset_info, step_infos):
+    buffer = EpisodeBuffer(observations=np.zeros(1, dtype=np.float32), infos=reset_info)
+    for info in step_infos[:-1]:
+        buffer = buffer.add_step_data(_step_data(info))
     with pytest.raises(ValueError, match="'pair'.*StepDataCallback"):
-        buffer.add_step_data(_step_data({}))
+        buffer.add_step_data(_step_data(step_infos[-1]))
+
+
+@pytest.mark.parametrize("values", [[], [1, 2], [1, 2, 3, 4]])
+def test_late_info_counts_timesteps_not_list_items(values):
+    """A list that is always present must not set the padding length."""
+    info = {"sensors": values}
+    buffer = EpisodeBuffer(observations=np.zeros(1, dtype=np.float32), infos=info)
+    for _ in range(2):
+        buffer = buffer.add_step_data(_step_data(info))
+    buffer = buffer.add_step_data(_step_data({**info, "success": True}))
+    assert buffer.infos is not None
+    np.testing.assert_equal(buffer.infos["success"], [NAN, NAN, NAN, True])

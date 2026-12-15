@@ -25,9 +25,11 @@ class EpisodeBuffer:
     def add_step_data(self, step_data: StepData) -> EpisodeBuffer:
         """Add step data dictionary to episode buffer.
 
-        The info dictionary can have different keys from one step to another. The
-        values that a step does not provide are filled with ``NaN``, so that all
-        the infos of the episode keep the same number of entries.
+        Keys for numeric scalars or arrays can appear or disappear in the info
+        dictionary and its nested dictionaries. Missing values are filled with
+        ``NaN``. If a key can be missing, use a ``StepDataCallback`` to convert
+        lists to NumPy arrays. Use the same callback to keep dictionary keys
+        inside tuples consistent.
 
         Args:
             step_data (StepData): dictionary with data for a single step
@@ -98,8 +100,13 @@ class EpisodeBuffer:
 
         import jax.tree_util as jtu
 
-        def is_series(x):
+        def is_list(x):
             return isinstance(x, list)
+
+        def is_series(x):
+            # JAX buffers a list from the environment as a list of series.
+            # Only the inner lists count timesteps. Check one entry, not all.
+            return is_list(x) and bool(x) and jtu.all_leaves(x[:1])
 
         # Until the first step is added, the buffer holds the reset info as it is.
         has_series = len(self.rewards) > 0
@@ -107,16 +114,14 @@ class EpisodeBuffer:
         for key in [*buffer, *(key for key in info if key not in buffer)]:
             key_path = f"{path}/{key}" if path else str(key)
             if key not in info:
-                if has_series:
-                    info[key] = jtu.tree_map(
-                        lambda series: _missing_like(series[-1], key_path),
-                        buffer[key],
-                        is_leaf=is_series,
-                    )
-                else:
-                    info[key] = jtu.tree_map(
-                        lambda value: _missing_like(value, key_path), buffer[key]
-                    )
+                info[key] = jtu.tree_map(
+                    lambda value: _missing_like(
+                        value[-1] if has_series and is_series(value) else value,
+                        key_path,
+                    ),
+                    buffer[key],
+                    is_leaf=is_list,
+                )
             elif key not in buffer:
                 num_entries = 1
                 if has_series:
@@ -127,6 +132,7 @@ class EpisodeBuffer:
                 buffer[key] = jtu.tree_map(
                     lambda value: [_missing_like(value, key_path)] * num_entries,
                     info[key],
+                    is_leaf=is_list,
                 )
             else:
                 info[key], buffer[key] = self._pad_missing_infos(
