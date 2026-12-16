@@ -39,6 +39,14 @@ jobs:
       - name: Build
         run: sphinx-build -b dirhtml -v docs _build
 
+      - name: Build Markdown
+        # The HTML build wrote sphinx-gallery's root index into docs/tutorials (the examples
+        # folder), which would make the second build treat it as a hand-written index
+        run: |
+          rm -f docs/tutorials/index.rst
+          sphinx-build -b markdown -d _build/.doctrees docs _build_md
+          rsync -a --include='*/' --include='*.md' --exclude='*' --prune-empty-dirs _build_md/ _build/
+
       - name: Remove .doctrees
         run: rm -r _build/.doctrees
 
