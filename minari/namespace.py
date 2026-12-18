@@ -166,20 +166,26 @@ def list_local_namespaces() -> List[str]:
     return sorted(namespaces)
 
 
-def list_remote_namespaces() -> List[str]:
+def list_remote_namespaces(remote_path: Optional[str] = None) -> List[str]:
     """Get the names of the namespaces in the remote server.
 
     Note: The namespace API is an experimental feature and may change in future releases.
 
+    Args:
+        remote_path (str, optional): the remote to list, for example ``hf://user``. Defaults to
+            the ``MINARI_REMOTE`` environment variable, or the Farama server if it is unset.
+
     Returns:
        List[str]: names of all remote namespaces.
     """
-    cloud_storage = get_cloud_storage()
+    cloud_storage = get_cloud_storage(remote_path=remote_path)
     remote_namespaces = cloud_storage.list_namespaces()
     return list(remote_namespaces)
 
 
-def download_namespace_metadata(namespace: str, overwrite: bool = False) -> None:
+def download_namespace_metadata(
+    namespace: str, overwrite: bool = False, remote_path: Optional[str] = None
+) -> None:
     """Download remote namespace to local database.
 
     Note: The namespace API is an experimental feature and may change in future releases.
@@ -187,6 +193,8 @@ def download_namespace_metadata(namespace: str, overwrite: bool = False) -> None
     Args:
         namespace (str): identifier for the remote namespace.
         overwrite (bool): whether to overwrite existing local metadata. Defaults to False.
+        remote_path (str, optional): the remote to download from, for example ``hf://user``.
+            Defaults to the ``MINARI_REMOTE`` environment variable, or the Farama server if it is unset.
     """
     validate_namespace(namespace)
     if not overwrite and namespace in list_local_namespaces():
@@ -195,12 +203,12 @@ def download_namespace_metadata(namespace: str, overwrite: bool = False) -> None
             UserWarning,
         )
         return
-    if namespace not in list_remote_namespaces():
+    if namespace not in list_remote_namespaces(remote_path=remote_path):
         raise ValueError(
             f"The namespace '{namespace}' doesn't exist in the remote Farama server."
         )
 
-    cloud_storage = get_cloud_storage()
+    cloud_storage = get_cloud_storage(remote_path=remote_path)
     data_path = get_dataset_path()
     (data_path / namespace).mkdir(parents=True, exist_ok=True)
     cloud_storage.download_namespace_metadata(namespace, data_path)

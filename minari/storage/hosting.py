@@ -158,7 +158,7 @@ def download_dataset(dataset_id: str, force_download: bool = False):
 
     if namespace is not None and namespace not in list_local_namespaces():
         for parent_namespace in namespace_hierarchy(namespace):
-            download_namespace_metadata(parent_namespace)
+            download_namespace_metadata(parent_namespace, remote_path=remote_path)
 
     print(f"\nDownloading {dataset_id} from Farama servers...")
     datasets_path = get_dataset_path()
