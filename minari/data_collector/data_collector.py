@@ -223,7 +223,19 @@ class DataCollector(gym.Wrapper):
 
         Args:
             dataset (MinariDataset): Dataset to add the data
+
+        Raises:
+            ValueError: If the dataset's observation or action space differs from the collector's recorded space.
         """
+        if dataset.observation_space != self._storage.observation_space:
+            raise ValueError(
+                "The collector and dataset must have the same observation space."
+            )
+        if dataset.action_space != self._storage.action_space:
+            raise ValueError(
+                "The collector and dataset must have the same action space."
+            )
+
         self._flush_to_storage()
 
         first_id = dataset.storage.total_episodes
