@@ -4,6 +4,7 @@ import copy
 import importlib.metadata
 import os
 import re
+import shutil
 import warnings
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
@@ -419,59 +420,64 @@ def create_dataset_from_buffers(
         MinariDataset
     """
     dataset_path = _generate_dataset_path(dataset_id)
-
-    if env is None:
-        env_spec = None
-        if observation_space is None or action_space is None:
-            raise ValueError(
-                "Both observation space and action space must be provided, if env is None"
-            )
-    else:
-        if isinstance(env, EnvSpec):
-            env_spec = env
-        elif isinstance(env, str):
-            env_spec = gym.spec(env)
-        elif isinstance(env, gym.Env):
-            env_spec = env.spec
+    try:
+        if env is None:
+            env_spec = None
+            if observation_space is None or action_space is None:
+                raise ValueError(
+                    "Both observation space and action space must be provided, if env is None"
+                )
         else:
-            raise TypeError("Unsupported env type")
+            if isinstance(env, EnvSpec):
+                env_spec = env
+            elif isinstance(env, str):
+                env_spec = gym.spec(env)
+            elif isinstance(env, gym.Env):
+                env_spec = env.spec
+            else:
+                raise TypeError("Unsupported env type")
 
-        gym_env: gym.Env = gym.make(env) if isinstance(env, (str, EnvSpec)) else env
-        observation_space = observation_space or gym_env.observation_space
-        action_space = action_space or gym_env.action_space
+            gym_env: gym.Env = gym.make(env) if isinstance(env, (str, EnvSpec)) else env
+            observation_space = observation_space or gym_env.observation_space
+            action_space = action_space or gym_env.action_space
 
-    namespace = parse_dataset_id(dataset_id)[0]
-    if namespace is not None and namespace not in list_local_namespaces():
-        create_namespace(namespace)
+        namespace = parse_dataset_id(dataset_id)[0]
+        if namespace is not None and namespace not in list_local_namespaces():
+            create_namespace(namespace)
 
-    metadata = _generate_dataset_metadata(
-        dataset_id,
-        env_spec,
-        eval_env,
-        algorithm_name,
-        author,
-        author_email,
-        code_permalink,
-        ref_min_score,
-        ref_max_score,
-        expert_policy,
-        num_episodes_average_score,
-        description,
-        requirements,
-    )
-    data_format_kwarg = {"data_format": data_format} if data_format is not None else {}
-    storage = MinariStorage.new(
-        dataset_path,
-        observation_space=observation_space,
-        action_space=action_space,
-        env_spec=env_spec,
-        jpeg_encoding=jpeg_encoding,
-        **data_format_kwarg,
-    )
+        metadata = _generate_dataset_metadata(
+            dataset_id,
+            env_spec,
+            eval_env,
+            algorithm_name,
+            author,
+            author_email,
+            code_permalink,
+            ref_min_score,
+            ref_max_score,
+            expert_policy,
+            num_episodes_average_score,
+            description,
+            requirements,
+        )
+        data_format_kwarg = (
+            {"data_format": data_format} if data_format is not None else {}
+        )
+        storage = MinariStorage.new(
+            dataset_path,
+            observation_space=observation_space,
+            action_space=action_space,
+            env_spec=env_spec,
+            jpeg_encoding=jpeg_encoding,
+            **data_format_kwarg,
+        )
 
-    storage.update_metadata(metadata)
-    storage.update_episodes(buffer)
-    return MinariDataset(storage)
+        storage.update_metadata(metadata)
+        storage.update_episodes(buffer)
+        return MinariDataset(storage)
+    except BaseException:
+        shutil.rmtree(os.path.dirname(dataset_path), ignore_errors=True)
+        raise
 
 
 def get_normalized_score(dataset: MinariDataset, returns: np.ndarray) -> np.ndarray:
