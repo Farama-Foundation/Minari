@@ -605,3 +605,61 @@ def test_update_from_storage_selection(tmp_path, data_format, selection):
         assert data_equivalence(result, {**original, "id": index})
     assert source.total_episodes == 3
     assert source.total_steps == 9
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_scalar_and_1d_ndarray_infos_round_trip_and_copy(tmp_path, data_format):
+    """Round-trip 1D ndarray and 0D ndarray infos, and copy scalar infos between storages."""
+    observation_space = spaces.Box(-1, 1, shape=(2,), dtype=np.float32)
+    action_space = spaces.Discrete(2)
+
+    source = MinariStorage.new(
+        tmp_path / "source", observation_space, action_space, data_format=data_format
+    )
+    target = MinariStorage.new(
+        tmp_path / "target", observation_space, action_space, data_format=data_format
+    )
+
+    buffer = EpisodeBuffer(
+        observations=np.zeros((3, 2), dtype=np.float32),
+        actions=np.array([0, 1]),
+        rewards=np.array([1.0, 2.0]),
+        terminations=np.array([False, True]),
+        truncations=np.array([False, False]),
+        infos={
+            "step": [0, 1, 2],
+            "flag": np.array([True, False, True]),
+            "score": [np.array(0.5), np.array(1.5), np.array(2.5)],
+            "nested": {"vec": np.array([[1, 2], [3, 4], [5, 6]])},
+        },
+    )
+    source.update_episodes([buffer])
+    source_ep = next(iter(source.get_episodes([0])))
+    expected_infos = {
+        "step": np.array([0, 1, 2]),
+        "flag": np.array([True, False, True]),
+        "score": np.array([0.5, 1.5, 2.5]),
+        "nested": {"vec": np.array([[1, 2], [3, 4], [5, 6]])},
+    }
+    np.testing.assert_equal(source_ep["infos"], expected_infos)
+
+    target.update_from_storage(source)
+    copied_ep = next(iter(target.get_episodes([0])))
+    np.testing.assert_equal(copied_ep["infos"], expected_infos)
+
+
+def test_arrow_decode_info_empty_shape_metadata():
+    """Decode legacy Arrow info columns stored with empty shape metadata."""
+    import pyarrow as pa
+
+    from minari.dataset._storages.arrow_storage import _decode_info
+
+    struct_type = pa.list_(pa.int64(), list_size=1)
+    array = pa.FixedSizeListArray.from_arrays(
+        np.array([10, 20, 30], dtype=np.int64), type=struct_type
+    )
+    info_array = pa.StructArray.from_arrays(
+        [array], fields=[pa.field("step", struct_type, metadata={"shape": ""})]
+    )
+    decoded = _decode_info(info_array)
+    np.testing.assert_array_equal(decoded["step"], np.array([10, 20, 30]))

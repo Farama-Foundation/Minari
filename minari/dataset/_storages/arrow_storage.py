@@ -305,14 +305,19 @@ def _encode_info(info: dict):
             if isinstance(values, Sequence):
                 values = np.stack(values)
 
-            data_enc = ",".join(str(n) for n in values.shape[1:])
-            values = values.reshape(len(values), -1)
-            dtype = pa.from_numpy_dtype(values.dtype)
-            struct = pa.list_(dtype, list_size=values.shape[1])
-            arrays.append(
-                pa.FixedSizeListArray.from_arrays(values.reshape(-1), type=struct)
-            )
-            fields.append(pa.field(key, struct, metadata={"shape": data_enc}))
+            if values.ndim == 1:
+                array = pa.array(values)
+                arrays.append(array)
+                fields.append(pa.field(key, array.type))
+            else:
+                data_enc = ",".join(str(n) for n in values.shape[1:])
+                values = values.reshape(len(values), -1)
+                dtype = pa.from_numpy_dtype(values.dtype)
+                struct = pa.list_(dtype, list_size=values.shape[1])
+                arrays.append(
+                    pa.FixedSizeListArray.from_arrays(values.reshape(-1), type=struct)
+                )
+                fields.append(pa.field(key, struct, metadata={"shape": data_enc}))
 
         else:
             array = pa.array(list(values))
@@ -330,8 +335,10 @@ def _decode_info(values: pa.Array):
         else:
             value = np.stack(values.field(i).to_numpy(zero_copy_only=False))
             if field.metadata is not None and b"shape" in field.metadata:
-                data_shape = field.metadata[b"shape"].split(b",")
-                data_shape = tuple(int(d) for d in data_shape)
+                raw_shape = field.metadata[b"shape"]
+                data_shape = (
+                    tuple(int(d) for d in raw_shape.split(b",")) if raw_shape else ()
+                )
                 value = value.reshape(len(value), *data_shape)
             nested_dict[field.name] = value
     return nested_dict
