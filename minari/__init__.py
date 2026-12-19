@@ -1,4 +1,4 @@
-from minari.data_collector import DataCollector
+from minari.data_collector import DataCollector, VectorDataCollector
 from minari.data_collector.callbacks import EpisodeMetadataCallback, StepDataCallback
 from minari.dataset.episode_data import EpisodeData
 from minari.dataset.minari_dataset import MinariDataset
@@ -24,6 +24,7 @@ __all__ = [
     "StepData",
     # Data collection
     "DataCollector",
+    "VectorDataCollector",
     "EpisodeMetadataCallback",
     "StepDataCallback",
     # Dataset Functions

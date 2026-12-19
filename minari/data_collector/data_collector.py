@@ -17,6 +17,7 @@ from minari.data_collector.callbacks import EpisodeMetadataCallback, StepDataCal
 from minari.data_collector.episode_buffer import EpisodeBuffer
 from minari.dataset.minari_dataset import MinariDataset, parse_dataset_id
 from minari.dataset.minari_storage import MinariStorage
+from minari.dataset.step_data import StepData
 from minari.namespace import create_namespace, list_local_namespaces
 from minari.utils import _generate_dataset_metadata, _generate_dataset_path
 
@@ -25,7 +26,203 @@ from minari.utils import _generate_dataset_metadata, _generate_dataset_path
 AUTOSEED_BIT_SIZE = 64
 
 
-class DataCollector(gym.Wrapper):
+class _BaseCollector:
+    """Buffer the collected episodes and create Minari datasets from them.
+
+    Shared by :class:`DataCollector` and :class:`VectorDataCollector`, which
+    implement ``_flush_to_storage`` to store the episodes that are still in progress.
+    """
+
+    def _init_collector(
+        self,
+        step_data_callback: Type[StepDataCallback],
+        episode_metadata_callback: Type[EpisodeMetadataCallback],
+        record_infos: bool,
+        observation_space: gym.Space,
+        action_space: gym.Space,
+        data_format: Optional[str],
+        jpeg_encoding: bool,
+        env_spec: Optional[EnvSpec],
+    ):
+        self._step_data_callback = step_data_callback()
+        self._episode_metadata_callback = episode_metadata_callback()
+
+        self.datasets_path = os.environ.get("MINARI_DATASETS_PATH")
+        if self.datasets_path is None:
+            self.datasets_path = os.path.join(
+                os.path.expanduser("~"), ".minari", "datasets"
+            )
+        if not os.path.exists(self.datasets_path):
+            os.makedirs(self.datasets_path)
+        self.data_format = data_format
+        self._jpeg_encoding = jpeg_encoding
+
+        self._dataset_observation_space = observation_space
+        self._dataset_action_space = action_space
+        self._env_spec = env_spec
+
+        self._record_infos = record_infos
+        self._episode_id = 0
+        self._reset_storage()
+
+    def _reset_storage(self):
+        self._episode_id = 0
+        self._tmp_dir = tempfile.TemporaryDirectory(dir=self.datasets_path)
+        data_format_kwarg = (
+            {"data_format": self.data_format} if self.data_format is not None else {}
+        )
+        self._storage = MinariStorage.new(
+            self._tmp_dir.name,
+            observation_space=self._dataset_observation_space,
+            action_space=self._dataset_action_space,
+            env_spec=self._env_spec,
+            jpeg_encoding=self._jpeg_encoding,
+            **data_format_kwarg,
+        )
+
+    def _check_step_data_spaces(self, step_data: StepData, check_action: bool = True):
+        """Warn if the observation (and action) of ``step_data`` are not in the dataset spaces."""
+        if not self._storage.observation_space.contains(step_data["observation"]):
+            warnings.warn(
+                "Observation is not in observation space.\n"
+                f"Observation: {step_data['observation']}\nSpace: {self._storage.observation_space}"
+            )
+        if check_action and not self._storage.action_space.contains(
+            step_data["action"]
+        ):
+            warnings.warn(
+                "Action is not in action space.\n"
+                f"Action: {step_data['action']}\nSpace: {self._storage.action_space}",
+            )
+
+    def add_to_dataset(self, dataset: MinariDataset):
+        """Add extra data to Minari dataset from collector environment buffers (DataCollector).
+
+        The episode metadata callback is applied to each newly appended episode.
+        Existing episodes keep their metadata.
+
+        Args:
+            dataset (MinariDataset): Dataset to add the data
+        """
+        self._flush_to_storage()
+
+        first_id = dataset.storage.total_episodes
+        dataset.storage.update_from_storage(self._storage)
+        new_episode_indices = range(first_id, dataset.storage.total_episodes)
+        episode_metadata = dataset.storage.apply(
+            self._episode_metadata_callback, episode_indices=new_episode_indices
+        )
+        dataset.storage.update_episode_metadata(episode_metadata, new_episode_indices)
+        if dataset.episode_indices is not None:
+            new_ids = first_id + np.arange(self._storage.total_episodes)
+            dataset.episode_indices = np.append(dataset.episode_indices, new_ids)
+
+        self._reset_storage()
+
+    def create_dataset(
+        self,
+        dataset_id: str,
+        eval_env: Optional[str | gym.Env | EnvSpec] = None,
+        algorithm_name: Optional[str] = None,
+        author: Optional[str | set] = None,
+        author_email: Optional[str | set] = None,
+        code_permalink: Optional[str] = None,
+        ref_min_score: Optional[float] = None,
+        ref_max_score: Optional[float] = None,
+        expert_policy: Optional[Callable[[ObsType], ActType]] = None,
+        num_episodes_average_score: int = 100,
+        description: Optional[str] = None,
+        requirements: Optional[list] = None,
+    ):
+        """Create a Minari dataset using the data collected from stepping with a Gymnasium environment wrapped with a `DataCollector` or a `VectorDataCollector` Minari wrapper.
+
+        The ``dataset_id`` parameter corresponds to the name of the dataset, with the syntax as follows:
+        ``(namespace/)(env_name/)dataset_name(-v[version])`` where ``env_name`` identifies the name of the environment used to generate the dataset. The `namespace` is optional.
+        This ``dataset_id`` is used to load the Minari datasets with :meth:`minari.load_dataset`.
+
+        Args:
+            dataset_id (str): name id to identify Minari dataset
+            eval_env (str | gym.Env | EnvSpec, optional): Gymnasium environment(gym.Env)/environment id(str)/environment spec(EnvSpec) to use for evaluation with the dataset. After loading the dataset, the environment can be recovered as follows: `MinariDataset.recover_environment(eval_env=True).
+                                                    If None the `env` used to collect the buffer data should be used for evaluation.
+            algorithm_name (str, optional): name of the algorithm used to collect the data. Defaults to None.
+            author (str | set, optional): name of the author(s) that generated the dataset. Defaults to None.
+            author_email (str | set, optional): email(s) of the author(s) that generated the dataset. Defaults to None.
+            code_permalink (str, optional): link to relevant code used to generate the dataset. Defaults to None.
+            ref_min_score(float, optional): minimum reference score from the average returns of a random policy. This value is later used to normalize a score with :meth:`minari.get_normalized_score`. If default None the value will be estimated with a default random policy.
+            ref_max_score (float, optional): maximum reference score from the average returns of a hypothetical expert policy. This value is used in :meth:`minari.get_normalized_score`. Default None.
+            expert_policy (Callable[[ObsType], ActType], optional): policy to compute `ref_max_score` by averaging the returns over a number of episodes equal to  `num_episodes_average_score`.
+                                                                            `ref_max_score` and `expert_policy` can't be passed at the same time. Default to None
+            num_episodes_average_score (int): number of episodes to average over the returns to compute `ref_min_score` and `ref_max_score`. Default to 100.
+            description (str, optional): description of the dataset being created. Defaults to None.
+            requirements (list of str, optional): list of requirements in pip-style to load the environment and reproduce the dataset. For example, `mujoco>=3.1.0,<3.2.0`, which indicate the supported version range for mujoco package. Defaults to None.
+
+        Returns:
+            MinariDataset
+        """
+        namespace = parse_dataset_id(dataset_id)[0]
+
+        if namespace is not None and namespace not in list_local_namespaces():
+            create_namespace(namespace)
+
+        dataset_path = _generate_dataset_path(dataset_id)
+        metadata: Dict[str, Any] = _generate_dataset_metadata(
+            dataset_id,
+            copy.deepcopy(self._env_spec),
+            eval_env,
+            algorithm_name,
+            author,
+            author_email,
+            code_permalink,
+            ref_min_score,
+            ref_max_score,
+            expert_policy,
+            num_episodes_average_score,
+            description,
+            requirements,
+        )
+
+        self._save_to_disk(dataset_path, metadata)
+        return MinariDataset(dataset_path)
+
+    def _flush_to_storage(self):
+        raise NotImplementedError
+
+    def _save_to_disk(
+        self, path: str | os.PathLike, dataset_metadata: Dict[str, Any] = {}
+    ):
+        """Save all in-memory buffer data and move temporary files to a permanent location in disk.
+
+        Args:
+            path (str): path to store the dataset, e.g.: '/home/foo/datasets/data'
+            dataset_metadata (Dict, optional): additional metadata to add to the dataset file. Defaults to {}.
+        """
+        self._flush_to_storage()
+
+        assert (
+            "observation_space" not in dataset_metadata.keys()
+        ), "'observation_space' is not allowed as an optional key."
+        assert (
+            "action_space" not in dataset_metadata.keys()
+        ), "'action_space' is not allowed as an optional key."
+        assert (
+            "env_spec" not in dataset_metadata.keys()
+        ), "'env_spec' is not allowed as an optional key."
+        self._storage.update_metadata(dataset_metadata)
+
+        episode_metadata = self._storage.apply(self._episode_metadata_callback)
+        self._storage.update_episode_metadata(episode_metadata)
+
+        files = os.listdir(self._storage.data_path)
+        for file in files:
+            shutil.move(
+                os.path.join(self._storage.data_path, file),
+                os.path.join(path, file),
+            )
+
+        self._reset_storage()
+
+
+class DataCollector(gym.Wrapper, _BaseCollector):
     r"""Gymnasium environment wrapper that collects step data.
 
     This wrapper is meant to work as a temporary buffer of the environment data before creating a Minari dataset. The creation of the buffers
@@ -87,45 +284,23 @@ class DataCollector(gym.Wrapper):
             jpeg_encoding (bool): If True (default), image-space observations and actions are JPEG-encoded on disk (lossy, smaller). Set to False to store raw arrays (lossless but larger).
         """
         super().__init__(env)
-        self._step_data_callback = step_data_callback()
-        self._episode_metadata_callback = episode_metadata_callback()
-
-        self.datasets_path = os.environ.get("MINARI_DATASETS_PATH")
-        if self.datasets_path is None:
-            self.datasets_path = os.path.join(
-                os.path.expanduser("~"), ".minari", "datasets"
-            )
-        if not os.path.exists(self.datasets_path):
-            os.makedirs(self.datasets_path)
-        self.data_format = data_format
-        self._jpeg_encoding = jpeg_encoding
-
         if observation_space is None:
             observation_space = env.observation_space
         self._observation_space = observation_space
         if action_space is None:
             action_space = env.action_space
         self._action_space = action_space
-
-        self._record_infos = record_infos
+        self._init_collector(
+            step_data_callback=step_data_callback,
+            episode_metadata_callback=episode_metadata_callback,
+            record_infos=record_infos,
+            observation_space=observation_space,
+            action_space=action_space,
+            data_format=data_format,
+            jpeg_encoding=jpeg_encoding,
+            env_spec=env.spec,
+        )
         self._buffer: Optional[EpisodeBuffer] = None
-        self._episode_id = 0
-        self._reset_storage()
-
-    def _reset_storage(self):
-        self._episode_id = 0
-        self._tmp_dir = tempfile.TemporaryDirectory(dir=self.datasets_path)
-        data_format_kwarg = (
-            {"data_format": self.data_format} if self.data_format is not None else {}
-        )
-        self._storage = MinariStorage.new(
-            self._tmp_dir.name,
-            observation_space=self._observation_space,
-            action_space=self._action_space,
-            env_spec=self.env.spec,
-            jpeg_encoding=self._jpeg_encoding,
-            **data_format_kwarg,
-        )
 
     def step(
         self, action: ActType
@@ -143,16 +318,7 @@ class DataCollector(gym.Wrapper):
             truncated=truncated,
         )
 
-        if not self._storage.observation_space.contains(step_data["observation"]):
-            warnings.warn(
-                "Observation is not in observation space.\n"
-                f"Observation: {step_data['observation']}\nSpace: {self._storage.observation_space}"
-            )
-        if not self._storage.action_space.contains(step_data["action"]):
-            warnings.warn(
-                "Action is not in action space.\n"
-                f"Action: {step_data['action']}\nSpace: {self._storage.action_space}",
-            )
+        self._check_step_data_spaces(step_data)
 
         assert self._buffer is not None
         if not self._record_infos:
@@ -200,11 +366,7 @@ class DataCollector(gym.Wrapper):
         obs, info = self.env.reset(seed=seed, options=options)
         step_data = self._step_data_callback(env=self.env, obs=obs, info=info)
 
-        if not self._storage.observation_space.contains(step_data["observation"]):
-            warnings.warn(
-                "Observation is not in observation space.\n"
-                f"Observation: {step_data['observation']}\nSpace: {self._storage.observation_space}"
-            )
+        self._check_step_data_spaces(step_data, check_action=False)
 
         self._buffer = EpisodeBuffer(
             id=self._episode_id,
@@ -215,95 +377,6 @@ class DataCollector(gym.Wrapper):
         )
         return obs, info
 
-    def add_to_dataset(self, dataset: MinariDataset):
-        """Add extra data to Minari dataset from collector environment buffers (DataCollector).
-
-        The episode metadata callback is applied to each newly appended episode.
-        Existing episodes keep their metadata.
-
-        Args:
-            dataset (MinariDataset): Dataset to add the data
-        """
-        self._flush_to_storage()
-
-        first_id = dataset.storage.total_episodes
-        dataset.storage.update_from_storage(self._storage)
-        new_episode_indices = range(first_id, dataset.storage.total_episodes)
-        episode_metadata = dataset.storage.apply(
-            self._episode_metadata_callback, episode_indices=new_episode_indices
-        )
-        dataset.storage.update_episode_metadata(episode_metadata, new_episode_indices)
-        if dataset.episode_indices is not None:
-            new_ids = first_id + np.arange(self._storage.total_episodes)
-            dataset.episode_indices = np.append(dataset.episode_indices, new_ids)
-
-        self._reset_storage()
-
-    def create_dataset(
-        self,
-        dataset_id: str,
-        eval_env: Optional[str | gym.Env | EnvSpec] = None,
-        algorithm_name: Optional[str] = None,
-        author: Optional[str | set] = None,
-        author_email: Optional[str | set] = None,
-        code_permalink: Optional[str] = None,
-        ref_min_score: Optional[float] = None,
-        ref_max_score: Optional[float] = None,
-        expert_policy: Optional[Callable[[ObsType], ActType]] = None,
-        num_episodes_average_score: int = 100,
-        description: Optional[str] = None,
-        requirements: Optional[list] = None,
-    ):
-        """Create a Minari dataset using the data collected from stepping with a Gymnasium environment wrapped with a `DataCollector` Minari wrapper.
-
-        The ``dataset_id`` parameter corresponds to the name of the dataset, with the syntax as follows:
-        ``(namespace/)(env_name/)dataset_name(-v[version])`` where ``env_name`` identifies the name of the environment used to generate the dataset. The `namespace` is optional.
-        This ``dataset_id`` is used to load the Minari datasets with :meth:`minari.load_dataset`.
-
-        Args:
-            dataset_id (str): name id to identify Minari dataset
-            eval_env (str | gym.Env | EnvSpec, optional): Gymnasium environment(gym.Env)/environment id(str)/environment spec(EnvSpec) to use for evaluation with the dataset. After loading the dataset, the environment can be recovered as follows: `MinariDataset.recover_environment(eval_env=True).
-                                                    If None the `env` used to collect the buffer data should be used for evaluation.
-            algorithm_name (str, optional): name of the algorithm used to collect the data. Defaults to None.
-            author (str | set, optional): name of the author(s) that generated the dataset. Defaults to None.
-            author_email (str | set, optional): email(s) of the author(s) that generated the dataset. Defaults to None.
-            code_permalink (str, optional): link to relevant code used to generate the dataset. Defaults to None.
-            ref_min_score(float, optional): minimum reference score from the average returns of a random policy. This value is later used to normalize a score with :meth:`minari.get_normalized_score`. If default None the value will be estimated with a default random policy.
-            ref_max_score (float, optional): maximum reference score from the average returns of a hypothetical expert policy. This value is used in :meth:`minari.get_normalized_score`. Default None.
-            expert_policy (Callable[[ObsType], ActType], optional): policy to compute `ref_max_score` by averaging the returns over a number of episodes equal to  `num_episodes_average_score`.
-                                                                            `ref_max_score` and `expert_policy` can't be passed at the same time. Default to None
-            num_episodes_average_score (int): number of episodes to average over the returns to compute `ref_min_score` and `ref_max_score`. Default to 100.
-            description (str, optional): description of the dataset being created. Defaults to None.
-            requirements (list of str, optional): list of requirements in pip-style to load the environment and reproduce the dataset. For example, `mujoco>=3.1.0,<3.2.0`, which indicate the supported version range for mujoco package. Defaults to None.
-
-        Returns:
-            MinariDataset
-        """
-        namespace = parse_dataset_id(dataset_id)[0]
-
-        if namespace is not None and namespace not in list_local_namespaces():
-            create_namespace(namespace)
-
-        dataset_path = _generate_dataset_path(dataset_id)
-        metadata: Dict[str, Any] = _generate_dataset_metadata(
-            dataset_id,
-            copy.deepcopy(self.env.spec),
-            eval_env,
-            algorithm_name,
-            author,
-            author_email,
-            code_permalink,
-            ref_min_score,
-            ref_max_score,
-            expert_policy,
-            num_episodes_average_score,
-            description,
-            requirements,
-        )
-
-        self._save_to_disk(dataset_path, metadata)
-        return MinariDataset(dataset_path)
-
     def _flush_to_storage(self):
         if self._buffer is not None and len(self._buffer) > 0:
             if not self._buffer.terminations[-1]:
@@ -311,40 +384,6 @@ class DataCollector(gym.Wrapper):
             self._storage.update_episodes([self._buffer])
             self._episode_id += 1
         self._buffer = None
-
-    def _save_to_disk(
-        self, path: str | os.PathLike, dataset_metadata: Dict[str, Any] = {}
-    ):
-        """Save all in-memory buffer data and move temporary files to a permanent location in disk.
-
-        Args:
-            path (str): path to store the dataset, e.g.: '/home/foo/datasets/data'
-            dataset_metadata (Dict, optional): additional metadata to add to the dataset file. Defaults to {}.
-        """
-        self._flush_to_storage()
-
-        assert (
-            "observation_space" not in dataset_metadata.keys()
-        ), "'observation_space' is not allowed as an optional key."
-        assert (
-            "action_space" not in dataset_metadata.keys()
-        ), "'action_space' is not allowed as an optional key."
-        assert (
-            "env_spec" not in dataset_metadata.keys()
-        ), "'env_spec' is not allowed as an optional key."
-        self._storage.update_metadata(dataset_metadata)
-
-        episode_metadata = self._storage.apply(self._episode_metadata_callback)
-        self._storage.update_episode_metadata(episode_metadata)
-
-        files = os.listdir(self._storage.data_path)
-        for file in files:
-            shutil.move(
-                os.path.join(self._storage.data_path, file),
-                os.path.join(path, file),
-            )
-
-        self._reset_storage()
 
     def close(self):
         """Close the DataCollector.
