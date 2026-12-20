@@ -15,12 +15,14 @@
 # sys.path.insert(0, os.path.abspath('.'))
 
 # -- Project information -----------------------------------------------------
-import glob
 import os
 import re
 import shutil
+from pathlib import Path
 
 import sphinx_gallery.gen_rst
+from docutils import nodes
+from sphinx.util.osutil import relative_uri
 
 import minari
 
@@ -127,10 +129,9 @@ sphinx_gallery_conf = {
 sphinx_github_changelog_token = os.environ.get("SPHINX_GITHUB_CHANGELOG_TOKEN")
 
 
-def move_404(app, _):
-    if app.builder.name != "dirhtml":
+def move_404(app, exception):
+    if exception is not None or app.builder.name != "dirhtml":
         return
-
     src = app.outdir.joinpath("404/index.html")
     dst = app.outdir.joinpath("404.html")
     shutil.move(src, dst)
@@ -143,14 +144,31 @@ def move_404(app, _):
         fp.write(content)
 
 
-def move_dataset_gifs(app, _):
-    if app.builder.name != "dirhtml":
-        return
+def link_dataset_gifs(app, doctree, docname):
+    """Point dataset pages at the GIFs published by copy_dataset_gifs.
 
-    gif_pathname = app.srcdir.joinpath("datasets", "**", "*.gif")
-    for file in list(glob.glob(str(gif_pathname), recursive=True)):
-        dest_path = app.outdir + file[len(app.srcdir) :]
-        shutil.copy(file, dest_path)
+    Sphinx would otherwise also copy every GIF to _images.
+    """
+    if app.builder.name not in ("html", "dirhtml"):
+        return
+    page_uri = app.builder.get_target_uri(docname)
+    for image in doctree.findall(nodes.image):
+        uri = image["uri"]
+        if uri.startswith("datasets/") and uri.endswith(".gif"):
+            image["uri"] = relative_uri(page_uri, uri)
+            # Sphinx leaves images with a "?" candidate where they are.
+            image["candidates"] = {"?": ""}
+
+
+def copy_dataset_gifs(app, exception):
+    """Publish GIFs at stable URLs, which later builds use as a cache."""
+    if exception is not None or app.builder.name not in ("html", "dirhtml"):
+        return
+    srcdir = Path(app.srcdir)
+    for gif_path in srcdir.joinpath("datasets").rglob("*.gif"):
+        destination = Path(app.outdir) / gif_path.relative_to(srcdir)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(gif_path, destination)
 
 
 def refresh_dataset_links(app, docname, source):
@@ -173,7 +191,8 @@ def refresh_dataset_links(app, docname, source):
 def setup(app):
     app.connect("source-read", refresh_dataset_links)
     app.connect("build-finished", move_404)
-    app.connect("build-finished", move_dataset_gifs)
+    app.connect("doctree-resolved", link_dataset_gifs)
+    app.connect("build-finished", copy_dataset_gifs)
 
 
 # -- Link check (`python docs/_scripts/linkcheck.py`) ---------------------------
