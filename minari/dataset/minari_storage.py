@@ -264,17 +264,24 @@ class MinariStorage(ABC):
             )
 
         saved_metadata.update(metadata)
-        # Replace the file in one operation: if the write fails, for example because
-        # the disk is full, the previous metadata must stay readable.
-        metadata_path = self.data_path.joinpath(METADATA_FILE_NAME)
-        temporary_path = metadata_path.with_name(f"{METADATA_FILE_NAME}.tmp")
+        write_json_atomic(
+            self.data_path.joinpath(METADATA_FILE_NAME),
+            json.dumps(saved_metadata, default=_json_converter),
+        )
+
+    def _totals_were_saved(self, total_steps: int, total_episodes: int) -> bool:
+        """Return whether the saved metadata already has these totals.
+
+        A write that is interrupted, for example by Ctrl-C, after the metadata is
+        replaced has stored its episodes, so they must not be removed.
+        """
         try:
-            with open(temporary_path, "w") as file:
-                json.dump(saved_metadata, file, default=_json_converter)
-            os.replace(temporary_path, metadata_path)
-        except BaseException:
-            temporary_path.unlink(missing_ok=True)
-            raise
+            return (
+                self.total_steps == total_steps
+                and self.total_episodes == total_episodes
+            )
+        except Exception:
+            return False
 
     @abstractmethod
     def update_episode_metadata(
@@ -436,6 +443,23 @@ class MinariStorage(ABC):
     def action_space(self) -> gym.Space:
         """Action space of the dataset."""
         return self._action_space
+
+
+def write_json_atomic(path: pathlib.Path, text: str):
+    """Replace the file at ``path`` with ``text`` in one operation.
+
+    If the write fails, for example because the disk is full, the previous file
+    stays readable. Serialize the data before calling this function, so that an
+    error in the data can't leave a partial file.
+    """
+    temporary_path = path.with_name(f"{path.name}.tmp")
+    try:
+        with open(temporary_path, "w") as file:
+            file.write(text)
+        os.replace(temporary_path, path)
+    except BaseException:
+        temporary_path.unlink(missing_ok=True)
+        raise
 
 
 def _json_converter(obj: Any):

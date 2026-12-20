@@ -231,15 +231,18 @@ def get_average_reference_score(
     return float(mean_ref_score)
 
 
-def _generate_dataset_path(dataset_id: str) -> str | os.PathLike:
-    """Checks if the dataset already exists locally, then create and return the data storage directory."""
-    dataset_path = get_dataset_path(dataset_id)
-    if os.path.exists(dataset_path):
+def _check_dataset_id_is_free(dataset_id: str):
+    """Raise a ValueError if a dataset with this ID already exists locally."""
+    if os.path.exists(get_dataset_path(dataset_id)):
         raise ValueError(
             f"A Minari dataset with ID {dataset_id} already exists and it cannot be overridden. Please use a different dataset name or version."
         )
 
-    dataset_path = os.path.join(dataset_path, "data")
+
+def _generate_dataset_path(dataset_id: str) -> str | os.PathLike:
+    """Checks if the dataset already exists locally, then create and return the data storage directory."""
+    _check_dataset_id_is_free(dataset_id)
+    dataset_path = os.path.join(get_dataset_path(dataset_id), "data")
     os.makedirs(dataset_path)
 
     return dataset_path

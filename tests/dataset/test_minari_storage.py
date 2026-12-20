@@ -1,5 +1,7 @@
+import io
 import json
 import os
+import shutil
 from collections import OrderedDict
 from dataclasses import replace
 
@@ -13,6 +15,7 @@ import minari
 from minari import DataCollector
 from minari.data_collector.callbacks.step_callback import StepData
 from minari.data_collector.episode_buffer import EpisodeBuffer
+from minari.dataset import minari_storage
 from minari.dataset._storages import get_storage_keys
 from minari.dataset.minari_storage import MinariStorage
 from tests.common import (
@@ -713,23 +716,75 @@ def test_failed_batch_is_removed(tmp_path, data_format):
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
 def test_failed_write_keeps_existing_episode(tmp_path, data_format):
-    """A failed write to an episode that is already stored does not delete it."""
+    """A write to a stored episode with options that can't be saved changes nothing."""
     storage = _simple_storage(tmp_path, data_format)
     storage.update_episodes([_simple_episode(2)])
     with pytest.raises(Exception):
-        storage.update_episodes([_simple_episode(2, id=0, options={"a": object()})])
-    assert storage.total_episodes == 1
+        storage.update_episodes([_simple_episode(3, id=0, options={"a": object()})])
+    assert (storage.total_episodes, storage.total_steps) == (1, 2)
     assert len(list(storage.get_episodes([0]))[0]["rewards"]) == 2
+    metadata = list(storage.get_episode_metadata([0]))[0]
+    assert metadata["total_steps"] == 2
+    assert "options" not in metadata
 
 
-@pytest.mark.parametrize("data_format", ["arrow", "parquet"])
+@pytest.mark.parametrize("data_format", get_storage_keys())
 def test_leftover_episode_files_are_not_reused(tmp_path, data_format):
-    """A new episode does not inherit the metadata of files not in the totals."""
+    """A new episode replaces an episode that is not in the totals, such as after a crash."""
     storage = _simple_storage(tmp_path, data_format)
     storage.update_episodes([_simple_episode(2, seed=7)])
     storage.update_metadata({"total_episodes": 0, "total_steps": 0})
     storage.update_episodes([_simple_episode(3)])
+    assert (storage.total_episodes, storage.total_steps) == (1, 3)
+    assert len(list(storage.get_episodes([0]))[0]["rewards"]) == 3
     assert "seed" not in list(storage.get_episode_metadata([0]))[0]
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_failed_cleanup_does_not_block_later_episodes(
+    tmp_path, data_format, monkeypatch
+):
+    """Episodes are stored again after a failed write that also fails to clean up."""
+    storage = _simple_storage(tmp_path, data_format)
+
+    def fail(*args, **kwargs):
+        raise OSError("disk error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(MinariStorage, "update_metadata", fail)
+        patch.setattr(shutil, "rmtree", fail)
+        if data_format == "hdf5":
+            patch.setattr(type(storage), "_remove_episodes", fail)
+        with pytest.raises(OSError):
+            storage.update_episodes([_simple_episode(2, seed=7)])
+
+    storage.update_episodes([_simple_episode(3, seed=8)])
+    storage.update_episodes([_simple_episode(1)])
+    assert (storage.total_episodes, storage.total_steps) == (2, 4)
+    episodes = storage.get_episodes(range(2))
+    assert [len(episode["rewards"]) for episode in episodes] == [3, 1]
+    seeds = [metadata.get("seed") for metadata in storage.get_episode_metadata([0, 1])]
+    assert seeds == [8, None]
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_interrupt_after_metadata_is_saved(tmp_path, data_format, monkeypatch):
+    """An interruption after the totals are saved does not remove the episode."""
+    storage = _simple_storage(tmp_path, data_format)
+    update_metadata = MinariStorage.update_metadata
+
+    def save_then_interrupt(self, metadata):
+        update_metadata(self, metadata)
+        if "total_steps" in metadata:
+            raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(MinariStorage, "update_metadata", save_then_interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            storage.update_episodes([_simple_episode(2)])
+
+    assert (storage.total_episodes, storage.total_steps) == (1, 2)
+    assert len(list(storage.get_episodes([0]))[0]["rewards"]) == 2
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
@@ -739,12 +794,23 @@ def test_failed_metadata_write_keeps_metadata(tmp_path, data_format, monkeypatch
     storage.update_episodes([_simple_episode(2)])
     files = sorted(tmp_path.iterdir())
 
-    def fail(obj, file, **kwargs):
-        file.write('{"total_')
-        raise OSError("No space left on device")
+    class FullDiskFile(io.StringIO):
+        def __init__(self, path):
+            super().__init__()
+            self.file = open(path, "w")
+
+        def write(self, text):
+            self.file.write(text[: len(text) // 2])
+            self.file.close()
+            raise OSError("No space left on device")
+
+    def fake_open(path, mode="r", **kwargs):
+        if "w" in mode:
+            return FullDiskFile(path)
+        return open(path, mode, **kwargs)
 
     with monkeypatch.context() as patch:
-        patch.setattr(json, "dump", fail)
+        patch.setattr(minari_storage, "open", fake_open, raising=False)
         with pytest.raises(OSError, match="No space"):
             storage.update_metadata({"description": "new"})
     assert (storage.total_episodes, storage.total_steps) == (1, 2)

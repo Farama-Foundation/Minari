@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 from typing import Any, Optional, Union
 
@@ -312,6 +313,18 @@ def _missing_like(value: Any, key_path: str) -> Any:
     dtype = np.dtype(object) if isinstance(value, list) else np.asarray(value).dtype
     if dtype.kind in "biu":
         # Integers and booleans can't hold NaN.
+        if dtype.kind == "b":
+            kind, caveat = "boolean", "NaN is truthy, so check it with np.isnan"
+        else:
+            kind, caveat = "integer", "integers above 2**53 lose precision"
+        warnings.warn(
+            f"The info key '{key_path}' is missing or None at some steps, so its "
+            f"{kind} values are stored as float64 with NaN for the missing steps "
+            f"in this episode, and {caveat}. Use a StepDataCallback to provide a "
+            "value at every step.",
+            UserWarning,
+            stacklevel=2,
+        )
         dtype = np.dtype(np.float64)
     elif dtype.kind not in "fc":
         value_type = type(value).__name__

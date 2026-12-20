@@ -157,12 +157,12 @@ class HDF5Storage(MinariStorage):
                 yield ep_dict
 
     def update_episodes(self, episodes: Iterable[EpisodeBuffer]):
-        additional_steps = 0
+        total_steps = self.total_steps
+        total_episodes = self.total_episodes
         new_episodes = []
         try:
             with h5py.File(self._file_path, "a", track_order=True) as file:
                 for eps_buff in episodes:
-                    total_episodes = len(file.keys())
                     episode_id = (
                         eps_buff.id if eps_buff.id is not None else total_episodes
                     )
@@ -170,21 +170,29 @@ class HDF5Storage(MinariStorage):
                         episode_id <= total_episodes
                     ), "Invalid episode id; ids must be sequential."
                     episode_name = f"episode_{episode_id}"
+                    if episode_id >= total_episodes and episode_name in file:
+                        # This group is not in the totals, so it is left over from a
+                        # failed write or a crash. The new episode must not be
+                        # appended to it.
+                        del file[episode_name]
                     if episode_name not in file:
                         new_episodes.append(episode_name)
+                    total_episodes = max(total_episodes, episode_id + 1)
                     self._write_episode(file, episode_name, episode_id, eps_buff)
-                    additional_steps += len(eps_buff.rewards)
-
-                total_episodes = len(file.keys())
+                    total_steps += len(eps_buff.rewards)
 
             self.update_metadata(
                 {
-                    "total_steps": self.total_steps + additional_steps,
+                    "total_steps": total_steps,
                     "total_episodes": total_episodes,
                     "dataset_size": self.get_size(),
                 }
             )
         except BaseException as error:
+            if self._totals_were_saved(total_steps, total_episodes):
+                # The interruption came after the metadata was saved, so the
+                # episodes are stored and counted.
+                raise
             # Episodes that are not in the totals would be counted later, and the
             # next episode with the same id would be appended to them. This also
             # applies to a KeyboardInterrupt.

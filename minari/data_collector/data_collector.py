@@ -19,6 +19,7 @@ from minari.dataset.minari_dataset import MinariDataset, parse_dataset_id
 from minari.dataset.minari_storage import MinariStorage
 from minari.namespace import create_namespace, list_local_namespaces
 from minari.utils import (
+    _check_dataset_id_is_free,
     _generate_dataset_metadata,
     _generate_dataset_path,
     _warn_on_unrecreatable_wrappers,
@@ -322,10 +323,9 @@ class DataCollector(gym.Wrapper):
         if namespace is not None and namespace not in list_local_namespaces():
             create_namespace(namespace)
 
-        # Write the open episode before creating the dataset directory: if the write
-        # fails, the same dataset ID can be used again.
-        self._flush_to_storage()
-        dataset_path = _generate_dataset_path(dataset_id)
+        # Check the arguments before writing the open episode, so that a bad call
+        # does not end the episode.
+        _check_dataset_id_is_free(dataset_id)
         metadata: Dict[str, Any] = _generate_dataset_metadata(
             dataset_id,
             copy.deepcopy(self.env.spec),
@@ -342,6 +342,10 @@ class DataCollector(gym.Wrapper):
             requirements,
         )
 
+        # Write the open episode before creating the dataset directory: if the write
+        # fails, the same dataset ID can be used again.
+        self._flush_to_storage()
+        dataset_path = _generate_dataset_path(dataset_id)
         self._save_to_disk(dataset_path, metadata)
         return MinariDataset(dataset_path)
 
@@ -365,10 +369,20 @@ class DataCollector(gym.Wrapper):
                 raise
             except BaseException:
                 # The episode is valid, but the write was interrupted, for example by
-                # Ctrl-C. Keep the episode, so that the next flush writes it.
-                self._buffer = buffer
+                # Ctrl-C. If the storage already counts it, the write completed.
+                # Otherwise keep the episode, so that the next flush writes it.
+                if self._episode_is_stored():
+                    self._episode_id += 1
+                else:
+                    self._buffer = buffer
                 raise
             self._episode_id += 1
+
+    def _episode_is_stored(self) -> bool:
+        try:
+            return self._storage.total_episodes > self._episode_id
+        except Exception:
+            return False
 
     def _save_to_disk(
         self, path: str | os.PathLike, dataset_metadata: Dict[str, Any] = {}

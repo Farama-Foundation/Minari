@@ -335,8 +335,11 @@ def test_none_counts_as_missing(data_format, values):
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
 @pytest.mark.parametrize("reported_at_reset", [True, False])
-def test_padded_uint64_keeps_its_value(data_format, reported_at_reset):
-    """Large unsigned integers must not be stored as negative numbers."""
+def test_padded_uint64_is_not_negative(data_format, reported_at_reset):
+    """Large unsigned integers must not be stored as negative numbers.
+
+    Padding stores them as float64, so the value is rounded to the nearest float.
+    """
     value = np.uint64(2**64 - 1)
     infos = [{"id": value}, {}] if reported_at_reset else [{}, {"id": value}]
 
@@ -769,6 +772,63 @@ def test_failed_totals_update(data_format, options, error_type, monkeypatch):
     for episode, i in zip(dataset.iterate_episodes(), expected, strict=True):
         assert len(episode.rewards) == i + 1
         np.testing.assert_array_equal(episode.infos["x"], np.full(i + 2, float(i)))
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_interrupt_after_totals_are_saved(data_format, monkeypatch):
+    """An episode counted before an interruption is not written a second time."""
+    env = ScriptedInfoEnv(*([[{"x": 1.0}] * 3] * 2))
+    update_metadata = MinariStorage.update_metadata
+
+    def save_then_interrupt(self, metadata):
+        update_metadata(self, metadata)
+        if "total_steps" in metadata:
+            raise KeyboardInterrupt
+
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        collector.reset()
+        collector.step(0)
+        with monkeypatch.context() as patch:
+            patch.setattr(MinariStorage, "update_metadata", save_then_interrupt)
+            with pytest.raises(KeyboardInterrupt):
+                collector.step(0)
+        _collect_episode(collector, 2)
+        dataset = collector.create_dataset("interrupt-after-save/test-v0")
+
+    dataset = MinariDataset(dataset.storage.data_path)
+    assert (dataset.total_episodes, dataset.total_steps) == (2, 4)
+    assert [len(episode.rewards) for episode in dataset.iterate_episodes()] == [2, 2]
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_failed_create_dataset_keeps_open_episode(data_format):
+    """A create_dataset call with a dataset ID that is taken does not end the episode."""
+    env = ScriptedInfoEnv([{"x": 1.0}] * 3, [{"x": 2.0}] * 4)
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        _collect_episode(collector, 2)
+        collector.create_dataset("taken-id/test-v0")
+
+        collector.reset()
+        collector.step(0)
+        with pytest.raises(ValueError, match="already exists"):
+            collector.create_dataset("taken-id/test-v0")
+        collector.step(0)
+        collector.step(0)
+        dataset = collector.create_dataset("free-id/test-v0")
+
+    dataset = MinariDataset(dataset.storage.data_path)
+    assert (dataset.total_episodes, dataset.total_steps) == (1, 3)
+    np.testing.assert_array_equal(dataset[0].infos["x"], np.full(4, 2.0))
+
+
+@pytest.mark.parametrize("value", [True, np.int64(3)])
+def test_padding_integers_warns(value):
+    """Storing integers or booleans as float64 to pad them is not silent."""
+    buffer = EpisodeBuffer(
+        observations=np.zeros(1, dtype=np.float32), infos={"flag": value}
+    )
+    with pytest.warns(UserWarning, match="'flag'.*float64"):
+        buffer.add_step_data(_step_data({}))
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())

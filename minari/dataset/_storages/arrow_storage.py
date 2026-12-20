@@ -21,7 +21,11 @@ except ImportError:
     )
 
 from minari.data_collector.episode_buffer import EpisodeBuffer
-from minari.dataset.minari_storage import MinariStorage, is_image_space
+from minari.dataset.minari_storage import (
+    MinariStorage,
+    is_image_space,
+    write_json_atomic,
+)
 
 
 _FIXEDLIST_SPACES = (gym.spaces.Box, gym.spaces.MultiDiscrete, gym.spaces.MultiBinary)
@@ -70,8 +74,7 @@ class ArrowStorage(MinariStorage):
                 with open(metadata_path) as file:
                     metadata = json.load(file)
             metadata.update(new_metadata)
-            with open(metadata_path, "w") as file:
-                json.dump(metadata, file, cls=NumpyEncoder)
+            write_json_atomic(metadata_path, json.dumps(metadata, cls=NumpyEncoder))
 
         self.update_metadata({"dataset_size": self.get_size()})
 
@@ -135,6 +138,18 @@ class ArrowStorage(MinariStorage):
                 episode_id = (
                     episode_data.id if episode_data.id is not None else total_episodes
                 )
+                episode_metadata: dict = {
+                    "id": episode_id,
+                    "total_steps": len(episode_data.rewards),
+                }
+                if episode_data.seed is not None:
+                    episode_metadata["seed"] = episode_data.seed
+                if episode_data.options is not None:
+                    episode_metadata["options"] = episode_data.options
+                # Fail before any file is written if the metadata can't be stored:
+                # writing the data would replace an existing episode.
+                json.dumps(episode_metadata, cls=NumpyEncoder)
+
                 episode_path = self.data_path.joinpath(str(episode_id))
                 if episode_id >= total_episodes and episode_path.exists():
                     # These files are not in the totals, so they are left over from a
@@ -185,11 +200,6 @@ class ArrowStorage(MinariStorage):
                     preserve_order=True,
                 )
 
-                episode_metadata: dict = {"id": episode_id, "total_steps": len(rewards)}
-                if episode_data.seed is not None:
-                    episode_metadata["seed"] = episode_data.seed
-                if episode_data.options is not None:
-                    episode_metadata["options"] = episode_data.options
                 self.update_episode_metadata([episode_metadata], [episode_id])
                 total_steps += len(rewards)
 
@@ -201,6 +211,10 @@ class ArrowStorage(MinariStorage):
                 }
             )
         except BaseException:
+            if self._totals_were_saved(total_steps, total_episodes):
+                # The interruption came after the metadata was saved, so the
+                # episodes are stored and counted.
+                raise
             # The totals do not include these episodes. This also applies to a
             # KeyboardInterrupt.
             for episode_path in new_episode_paths:
