@@ -158,35 +158,52 @@ class HDF5Storage(MinariStorage):
 
     def update_episodes(self, episodes: Iterable[EpisodeBuffer]):
         additional_steps = 0
-        with h5py.File(self._file_path, "a", track_order=True) as file:
-            for eps_buff in episodes:
-                total_episodes = len(file.keys())
-                episode_id = eps_buff.id if eps_buff.id is not None else total_episodes
-                assert (
-                    episode_id <= total_episodes
-                ), "Invalid episode id; ids must be sequential."
-                episode_name = f"episode_{episode_id}"
-                is_new_episode = episode_name not in file
-                try:
+        new_episodes = []
+        try:
+            with h5py.File(self._file_path, "a", track_order=True) as file:
+                for eps_buff in episodes:
+                    total_episodes = len(file.keys())
+                    episode_id = (
+                        eps_buff.id if eps_buff.id is not None else total_episodes
+                    )
+                    assert (
+                        episode_id <= total_episodes
+                    ), "Invalid episode id; ids must be sequential."
+                    episode_name = f"episode_{episode_id}"
+                    if episode_name not in file:
+                        new_episodes.append(episode_name)
                     self._write_episode(file, episode_name, episode_id, eps_buff)
-                except Exception:
-                    # A partial episode would be counted, and it would block the next
-                    # episode with the same id.
-                    if is_new_episode and episode_name in file:
-                        del file[episode_name]
-                    raise
-                additional_steps += len(eps_buff.rewards)
+                    additional_steps += len(eps_buff.rewards)
 
-            total_episodes = len(file.keys())
+                total_episodes = len(file.keys())
 
-        total_steps = self.total_steps + additional_steps
-        self.update_metadata(
-            {
-                "total_steps": total_steps,
-                "total_episodes": total_episodes,
-                "dataset_size": self.get_size(),
-            }
-        )
+            self.update_metadata(
+                {
+                    "total_steps": self.total_steps + additional_steps,
+                    "total_episodes": total_episodes,
+                    "dataset_size": self.get_size(),
+                }
+            )
+        except BaseException as error:
+            # Episodes that are not in the totals would be counted later, and the
+            # next episode with the same id would be appended to them. This also
+            # applies to a KeyboardInterrupt.
+            try:
+                self._remove_episodes(new_episodes)
+            except Exception as cleanup_error:
+                error.add_note(
+                    f"Minari could not remove the incomplete episodes {new_episodes} "
+                    f"from {self._file_path}: {cleanup_error}"
+                )
+            raise
+
+    def _remove_episodes(self, episode_names: List[str]):
+        if not episode_names:
+            return
+        with h5py.File(self._file_path, "a", track_order=True) as file:
+            for episode_name in episode_names:
+                if episode_name in file:
+                    del file[episode_name]
 
     def _write_episode(
         self,

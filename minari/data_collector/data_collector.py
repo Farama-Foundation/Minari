@@ -140,7 +140,8 @@ class DataCollector(gym.Wrapper):
         episode.
 
         If a finished episode can't be written to the storage, the error is raised and
-        that episode is discarded. The episodes that are already stored are kept.
+        that episode is discarded. The episodes that are already stored are kept. If
+        the write is interrupted with Ctrl-C, the episode is kept and written later.
         """
         if self._reset_needed:
             raise gym.error.ResetNeeded(
@@ -308,6 +309,9 @@ class DataCollector(gym.Wrapper):
         if namespace is not None and namespace not in list_local_namespaces():
             create_namespace(namespace)
 
+        # Write the open episode before creating the dataset directory: if the write
+        # fails, the same dataset ID can be used again.
+        self._flush_to_storage()
         dataset_path = _generate_dataset_path(dataset_id)
         metadata: Dict[str, Any] = _generate_dataset_metadata(
             dataset_id,
@@ -342,22 +346,28 @@ class DataCollector(gym.Wrapper):
                 error.add_note(
                     "Minari could not write this episode and discarded it. The "
                     "episodes that are already stored are kept. Call `reset()` to "
-                    "collect a new episode."
+                    "collect a new episode, or `create_dataset()` to save the stored "
+                    "episodes."
                 )
+                raise
+            except BaseException:
+                # The episode is valid, but the write was interrupted, for example by
+                # Ctrl-C. Keep the episode, so that the next flush writes it.
+                self._buffer = buffer
                 raise
             self._episode_id += 1
 
     def _save_to_disk(
         self, path: str | os.PathLike, dataset_metadata: Dict[str, Any] = {}
     ):
-        """Save all in-memory buffer data and move temporary files to a permanent location in disk.
+        """Move temporary files to a permanent location in disk.
+
+        Call :meth:`_flush_to_storage` first to write the open episode.
 
         Args:
             path (str): path to store the dataset, e.g.: '/home/foo/datasets/data'
             dataset_metadata (Dict, optional): additional metadata to add to the dataset file. Defaults to {}.
         """
-        self._flush_to_storage()
-
         assert (
             "observation_space" not in dataset_metadata.keys()
         ), "'observation_space' is not allowed as an optional key."

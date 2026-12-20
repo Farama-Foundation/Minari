@@ -30,7 +30,8 @@ class EpisodeBuffer:
         Keys for numeric scalars or arrays can appear or disappear in the info
         dictionary and its nested dictionaries. Missing values are filled with
         ``NaN``, and a key whose value is ``None`` counts as missing. Arrays must
-        keep the same shape at every step. Lists are rejected. Use a
+        keep the same shape at every step. Lists, and ``None`` inside tuples, are
+        rejected. Use a
         ``StepDataCallback`` to convert them to NumPy arrays and to keep dictionary
         keys inside tuples consistent.
 
@@ -48,8 +49,9 @@ class EpisodeBuffer:
 
         Raises:
             ValueError: If the structure of the observation or the action changes, if
-                a missing info can't be filled, if an info contains a list, or if an
-                info changes structure, shape, or between numeric and non-numeric.
+                a missing info can't be filled, if an info contains a list or a tuple
+                with ``None``, or if an info changes structure, shape, or between
+                numeric and non-numeric.
         """
         try:
             import jax.tree_util as jtu
@@ -75,6 +77,9 @@ class EpisodeBuffer:
 
         # Check the whole step before appending anything, so that an error does not
         # leave the buffer with more observations than actions or rewards.
+        observation, action = step_data["observation"], step_data["action"]
+        reward = step_data["reward"]
+        terminated, truncated = step_data["terminated"], step_data["truncated"]
         matched_infos = matched_observations = matched_actions = None
         info, buffered_infos = step_data["info"], self.infos
         if buffered_infos is None:
@@ -88,17 +93,17 @@ class EpisodeBuffer:
             _check_same_structure(info, buffered_infos, has_series=len(self) > 0)
             matched_infos = _match(info, buffered_infos)
         if self.observations is not None:
-            matched_observations = _match(step_data["observation"], self.observations)
+            matched_observations = _match(observation, self.observations)
         if self.actions is not None:
-            matched_actions = _match(step_data["action"], self.actions)
+            matched_actions = _match(action, self.actions)
 
         if matched_observations is None:
-            observations = step_data["observation"]
+            observations = observation
         else:
             observations = _append_all(*matched_observations)
 
         if matched_actions is None:
-            actions = jtu.tree_map(lambda x: [x], step_data["action"])
+            actions = jtu.tree_map(lambda x: [x], action)
         else:
             actions = _append_all(*matched_actions)
 
@@ -107,9 +112,9 @@ class EpisodeBuffer:
         else:
             infos = _append_all(*matched_infos)
 
-        self.rewards.append(step_data["reward"])
-        self.terminations.append(step_data["terminated"])
-        self.truncations.append(step_data["truncated"])
+        self.rewards.append(reward)
+        self.terminations.append(terminated)
+        self.truncations.append(truncated)
 
         return EpisodeBuffer(
             id=self.id,
@@ -206,17 +211,28 @@ def _have_same_keys(info: Any, buffer: Any) -> bool:
 
 
 def _check_same_structure(
-    info: Any, buffer: Any, has_series: bool, path: str = ""
+    info: Any,
+    buffer: Any,
+    has_series: bool,
+    path: str = "",
+    in_tuple: bool = False,
 ) -> None:
     """Check that every value is compatible with the buffered one.
 
     The structure and the shape must be the same, a value can't change between
-    numeric and non-numeric, and lists are not supported.
+    numeric and non-numeric. Lists, and ``None`` inside tuples, are not supported.
 
     If ``has_series`` is False, the buffer holds the reset info as it is. Otherwise,
     it holds a list with one entry per stored info in place of every value.
     """
-    if isinstance(info, list):
+    if in_tuple and (info is None or buffer is None):
+        # Padding only handles dictionary keys, and the storages can't store this.
+        raise ValueError(
+            f"The info key '{path}' is None in this step or in the reset info. Minari "
+            "does not support None inside tuples. Use a StepDataCallback to replace "
+            "it, for example with NaN."
+        )
+    elif isinstance(info, list):
         raise ValueError(
             f"The info key '{path}' has a value of type list. Minari does not support "
             "lists in infos. Use a StepDataCallback to convert the list to a NumPy "
@@ -230,10 +246,16 @@ def _check_same_structure(
             keys = info if isinstance(info, dict) else range(len(info))
             for key in keys:
                 key_path = f"{path}/{key}" if path else str(key)
-                _check_same_structure(info[key], buffer[key], has_series, key_path)
+                _check_same_structure(
+                    info[key],
+                    buffer[key],
+                    has_series,
+                    key_path,
+                    in_tuple=in_tuple or isinstance(info, tuple),
+                )
             return
     elif info is None:
-        # Padding removes None from dictionaries, but not from tuples.
+        # Padding removes None, except if there is no buffered info to compare with.
         same_structure = buffer is None
     else:
         same_structure = not has_series or (isinstance(buffer, list) and bool(buffer))

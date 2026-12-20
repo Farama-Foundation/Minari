@@ -264,8 +264,17 @@ class MinariStorage(ABC):
             )
 
         saved_metadata.update(metadata)
-        with open(self.data_path.joinpath(METADATA_FILE_NAME), "w") as file:
-            json.dump(saved_metadata, file, default=_json_converter)
+        # Replace the file in one operation: if the write fails, for example because
+        # the disk is full, the previous metadata must stay readable.
+        metadata_path = self.data_path.joinpath(METADATA_FILE_NAME)
+        temporary_path = metadata_path.with_name(f"{METADATA_FILE_NAME}.tmp")
+        try:
+            with open(temporary_path, "w") as file:
+                json.dump(saved_metadata, file, default=_json_converter)
+            os.replace(temporary_path, metadata_path)
+        except BaseException:
+            temporary_path.unlink(missing_ok=True)
+            raise
 
     @abstractmethod
     def update_episode_metadata(
@@ -332,6 +341,9 @@ class MinariStorage(ABC):
             episodes (Iterable[EpisodeBuffer]): list of episodes buffer.
             They must contain the keys specified in EpsiodeData dataclass, except for `id` which is optional.
             If `id` is specified and exists, the new data is appended to the one in the storage.
+
+        If this method raises an error, none of the new episodes is stored. Data already
+        written to episodes that existed before the call is not restored.
         """
         ...
 

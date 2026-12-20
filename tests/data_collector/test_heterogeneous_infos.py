@@ -16,6 +16,7 @@ from minari import (
 )
 from minari.data_collector import EpisodeBuffer
 from minari.dataset._storages import get_storage_keys
+from minari.dataset.minari_storage import MinariStorage
 
 
 NAN = np.nan
@@ -704,3 +705,150 @@ def test_env_can_reuse_its_info_dict(dict_type):
     np.testing.assert_array_equal(infos["nested"]["x"], values)
     np.testing.assert_array_equal(infos["pair"]["_index_0"]["x"], values)
     np.testing.assert_array_equal(infos["late"], [NAN, 1.0, 2.0])
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_info_dict_reused_after_last_step(data_format):
+    """Stepping past the end of an episode starts from a copy of the last info."""
+
+    class ReusedInfoEnv(ScriptedInfoEnv):
+        info = {"x": 0.0}
+
+        def reset(self, **kwargs):
+            return super().reset(**kwargs)[0], self.info
+
+        def step(self, action):
+            self.info["x"] += 1
+            obs, reward, *_ = super().step(action)
+            return obs, reward, self.info["x"] == 2, False, self.info
+
+    env = ReusedInfoEnv([{}] * 5)
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        _collect_episode(collector, 4)
+        dataset = collector.create_dataset("reused-last-info/test-v0")
+
+    np.testing.assert_array_equal(dataset[0].infos["x"], [0.0, 1.0, 2.0])
+    np.testing.assert_array_equal(dataset[1].infos["x"], [2.0, 3.0, 4.0])
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize("options", [None, {"minari_autoseed": False}])
+@pytest.mark.parametrize("error_type", [OSError, KeyboardInterrupt])
+def test_failed_totals_update(data_format, options, error_type, monkeypatch):
+    """A failure after the episode data is written does not affect other episodes."""
+    episodes = [[{"x": float(i)}] * (i + 2) for i in range(3)]
+    env = ScriptedInfoEnv(*episodes)
+
+    def fail(*args, **kwargs):
+        raise error_type("interrupted")
+
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        for i in range(3):
+            collector.reset(options=options)
+            for _ in range(i):
+                collector.step(0)
+            if i == 1:
+                with monkeypatch.context() as patch:
+                    patch.setattr(MinariStorage, "update_metadata", fail)
+                    with pytest.raises(error_type) as error:
+                        collector.step(0)
+                discarded = any(
+                    "discarded" in note
+                    for note in getattr(error.value, "__notes__", [])
+                )
+                assert discarded == (error_type is OSError)
+            else:
+                collector.step(0)
+        dataset = collector.create_dataset("failed-totals/test-v0")
+
+    # An episode that can't be written is discarded, an interrupted one is kept.
+    expected = [0, 2] if error_type is OSError else [0, 1, 2]
+    dataset = MinariDataset(dataset.storage.data_path)
+    assert dataset.total_episodes == len(expected)
+    assert dataset.total_steps == sum(i + 1 for i in expected)
+    for episode, i in zip(dataset.iterate_episodes(), expected, strict=True):
+        assert len(episode.rewards) == i + 1
+        np.testing.assert_array_equal(episode.infos["x"], np.full(i + 2, float(i)))
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize("key", ["action", "reward", "terminated", "truncated"])
+def test_callback_without_required_key(data_format, key):
+    """Nothing is appended if the step data misses a key."""
+
+    class IncompleteCallback(StepDataCallback):
+        def __call__(self, env, obs, info, *args, **kwargs):
+            step_data = super().__call__(env, obs, info, *args, **kwargs)
+            if info["x"] == 2.0:
+                del step_data[key]
+            return step_data
+
+    env = ScriptedInfoEnv([{"x": float(i)} for i in range(5)])
+    with DataCollector(
+        env,
+        step_data_callback=IncompleteCallback,
+        record_infos=True,
+        data_format=data_format,
+    ) as collector:
+        _collect_episode(collector, 1)
+        with pytest.raises(KeyError, match=key):
+            collector.step(0)
+        dataset = collector.create_dataset("incomplete-step/test-v0")
+
+    assert len(dataset[0].observations) == 2
+    assert len(dataset[0].actions) == len(dataset[0].rewards) == 1
+    np.testing.assert_equal(dataset[0].infos, {"x": np.array([0.0, 1.0])})
+
+
+@pytest.mark.parametrize("key", ["reward", "terminated", "truncated"])
+def test_incomplete_step_data_does_not_change_buffer(key):
+    buffer = EpisodeBuffer(observations=np.zeros(1), infos={"x": 0.0})
+    buffer = buffer.add_step_data(_step_data({"x": 1.0}))
+    step_data = _step_data({"x": 2.0})
+    del step_data[key]
+    with pytest.raises(KeyError, match=key):
+        buffer.add_step_data(step_data)
+    assert buffer.observations is not None and buffer.actions is not None
+    assert len(buffer.observations) == 2
+    assert len(buffer.actions) == len(buffer) == 1
+    assert buffer.infos == {"x": [0.0, 1.0]}
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_create_dataset_again_after_failed_write(data_format):
+    """The dataset ID is still free if the open episode can't be written."""
+    env = ScriptedInfoEnv([{"x": 0.0}, {"x": 1.0}], [{"x": object()}] * 3)
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        _collect_episode(collector, 1)
+        _collect_episode(collector, 1)
+        with pytest.raises(Exception) as error:
+            collector.create_dataset("create-again/test-v0")
+        assert "discarded" in error.value.__notes__[0]
+        dataset = collector.create_dataset("create-again/test-v0")
+
+    assert dataset.total_episodes == 1
+    np.testing.assert_equal(dataset[0].infos, {"x": np.array([0.0, 1.0])})
+
+
+@pytest.mark.parametrize("infos_before", [0, 1])
+@pytest.mark.parametrize(
+    "before, after, key",
+    [
+        ((1.0, None), (1.0, None), "x/1"),
+        ((1.0, 2.0), (1.0, None), "x/1"),
+        (({"a": None},), ({"a": None},), "x/0/a"),
+        (((None,),), ((None,),), "x/0/0"),
+    ],
+)
+def test_none_inside_tuple_is_rejected(infos_before, before, after, key):
+    buffer = EpisodeBuffer(observations=np.zeros(1), infos={"x": before})
+    if infos_before and before != after:
+        buffer = buffer.add_step_data(_step_data({"x": before}))
+    with pytest.raises(ValueError, match=f"'{key}' is None.*StepDataCallback"):
+        buffer.add_step_data(_step_data({"x": after}))
+
+
+def test_none_inside_tuple_at_reset_is_rejected():
+    buffer = EpisodeBuffer(observations=np.zeros(1), infos={"x": (None, 1.0)})
+    with pytest.raises(ValueError, match="'x/0' is None.*reset info"):
+        buffer.add_step_data(_step_data({"x": (5.0, 1.0)}))

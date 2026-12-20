@@ -605,3 +605,81 @@ def test_update_from_storage_selection(tmp_path, data_format, selection):
         assert data_equivalence(result, {**original, "id": index})
     assert source.total_episodes == 3
     assert source.total_steps == 9
+
+
+def _simple_episode(num_steps, **kwargs):
+    return EpisodeBuffer(
+        observations=[np.zeros(1, dtype=np.float32)] * (num_steps + 1),
+        actions=[np.zeros(1, dtype=np.float32)] * num_steps,
+        rewards=[float(num_steps)] * num_steps,
+        terminations=[False] * num_steps,
+        truncations=[False] * (num_steps - 1) + [True],
+        **kwargs,
+    )
+
+
+def _simple_storage(path, data_format):
+    space = spaces.Box(-1, 1, shape=(1,), dtype=np.float32)
+    return MinariStorage.new(
+        path, observation_space=space, action_space=space, data_format=data_format
+    )
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_failed_batch_is_removed(tmp_path, data_format):
+    """If one episode can't be written, no new episode of the batch is stored."""
+    storage = _simple_storage(tmp_path, data_format)
+    storage.update_episodes([_simple_episode(1)])
+    good = _simple_episode(3, seed=7, options={"a": 1})
+    bad = _simple_episode(2, infos={"x": [object()] * 3})
+    with pytest.raises(Exception):
+        storage.update_episodes([good, bad])
+    assert (storage.total_episodes, storage.total_steps) == (1, 1)
+
+    storage.update_episodes([_simple_episode(2), _simple_episode(4)])
+    assert (storage.total_episodes, storage.total_steps) == (3, 7)
+    episodes = storage.get_episodes(range(3))
+    assert [len(episode["rewards"]) for episode in episodes] == [1, 2, 4]
+    for metadata in storage.get_episode_metadata(range(3)):
+        assert "seed" not in metadata
+        assert "options" not in metadata
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_failed_write_keeps_existing_episode(tmp_path, data_format):
+    """A failed write to an episode that is already stored does not delete it."""
+    storage = _simple_storage(tmp_path, data_format)
+    storage.update_episodes([_simple_episode(2)])
+    with pytest.raises(Exception):
+        storage.update_episodes([_simple_episode(2, id=0, options={"a": object()})])
+    assert storage.total_episodes == 1
+    assert len(list(storage.get_episodes([0]))[0]["rewards"]) == 2
+
+
+@pytest.mark.parametrize("data_format", ["arrow", "parquet"])
+def test_leftover_episode_files_are_not_reused(tmp_path, data_format):
+    """A new episode does not inherit the metadata of files not in the totals."""
+    storage = _simple_storage(tmp_path, data_format)
+    storage.update_episodes([_simple_episode(2, seed=7)])
+    storage.update_metadata({"total_episodes": 0, "total_steps": 0})
+    storage.update_episodes([_simple_episode(3)])
+    assert "seed" not in list(storage.get_episode_metadata([0]))[0]
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_failed_metadata_write_keeps_metadata(tmp_path, data_format, monkeypatch):
+    """A metadata write that stops halfway does not damage the previous file."""
+    storage = _simple_storage(tmp_path, data_format)
+    storage.update_episodes([_simple_episode(2)])
+    files = sorted(tmp_path.iterdir())
+
+    def fail(obj, file, **kwargs):
+        file.write('{"total_')
+        raise OSError("No space left on device")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(json, "dump", fail)
+        with pytest.raises(OSError, match="No space"):
+            storage.update_metadata({"description": "new"})
+    assert (storage.total_episodes, storage.total_steps) == (1, 2)
+    assert sorted(tmp_path.iterdir()) == files

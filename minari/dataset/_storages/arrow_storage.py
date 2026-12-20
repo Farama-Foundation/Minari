@@ -129,43 +129,51 @@ class ArrowStorage(MinariStorage):
     def update_episodes(self, episodes: Iterable[EpisodeBuffer]):
         total_steps = self.total_steps
         total_episodes = self.total_episodes
-        for episode_data in episodes:
-            episode_id = (
-                episode_data.id if episode_data.id is not None else total_episodes
-            )
-            total_episodes = max(total_episodes, episode_id + 1)
-            observations = _encode_space(
-                self.observation_space,
-                episode_data.observations,
-                jpeg_encoding=self._jpeg_encoding,
-            )
-            rewards = np.asarray(episode_data.rewards).reshape(-1)
-            terminations = np.asarray(episode_data.terminations).reshape(-1)
-            truncations = np.asarray(episode_data.truncations).reshape(-1)
-            pad = len(observations) - len(rewards)
-            actions = _encode_space(
-                self._action_space,
-                episode_data.actions,
-                pad=pad,
-                jpeg_encoding=self._jpeg_encoding,
-            )
+        new_episode_paths = []
+        try:
+            for episode_data in episodes:
+                episode_id = (
+                    episode_data.id if episode_data.id is not None else total_episodes
+                )
+                episode_path = self.data_path.joinpath(str(episode_id))
+                if episode_id >= total_episodes and episode_path.exists():
+                    # These files are not in the totals, so they are left over from a
+                    # failed write. The new episode must not inherit their metadata.
+                    shutil.rmtree(episode_path)
+                if not episode_path.exists():
+                    new_episode_paths.append(episode_path)
+                total_episodes = max(total_episodes, episode_id + 1)
+                observations = _encode_space(
+                    self.observation_space,
+                    episode_data.observations,
+                    jpeg_encoding=self._jpeg_encoding,
+                )
+                rewards = np.asarray(episode_data.rewards).reshape(-1)
+                terminations = np.asarray(episode_data.terminations).reshape(-1)
+                truncations = np.asarray(episode_data.truncations).reshape(-1)
+                pad = len(observations) - len(rewards)
+                actions = _encode_space(
+                    self._action_space,
+                    episode_data.actions,
+                    pad=pad,
+                    jpeg_encoding=self._jpeg_encoding,
+                )
 
-            episode_batch = {
-                "episode_id": np.full(len(observations), episode_id, dtype=np.int32),
-                "observations": observations,
-                "actions": actions,
-                "rewards": np.pad(rewards, ((0, pad))),
-                "terminations": np.pad(terminations, ((0, pad))),
-                "truncations": np.pad(truncations, ((0, pad))),
-            }
-            infos = _encode_info(episode_data.infos) if episode_data.infos else None
-            if infos is not None:
-                episode_batch["infos"] = infos
-            episode_batch = pa.RecordBatch.from_pydict(episode_batch)
+                episode_batch = {
+                    "episode_id": np.full(
+                        len(observations), episode_id, dtype=np.int32
+                    ),
+                    "observations": observations,
+                    "actions": actions,
+                    "rewards": np.pad(rewards, ((0, pad))),
+                    "terminations": np.pad(terminations, ((0, pad))),
+                    "truncations": np.pad(truncations, ((0, pad))),
+                }
+                infos = _encode_info(episode_data.infos) if episode_data.infos else None
+                if infos is not None:
+                    episode_batch["infos"] = infos
+                episode_batch = pa.RecordBatch.from_pydict(episode_batch)
 
-            episode_path = self.data_path.joinpath(str(episode_id))
-            is_new_episode = not episode_path.exists()
-            try:
                 ds.write_dataset(
                     episode_batch,
                     self.data_path,
@@ -183,21 +191,21 @@ class ArrowStorage(MinariStorage):
                 if episode_data.options is not None:
                     episode_metadata["options"] = episode_data.options
                 self.update_episode_metadata([episode_metadata], [episode_id])
-            except Exception:
-                # Files of a partial episode would mix with the next episode that
-                # has the same id.
-                if is_new_episode:
-                    shutil.rmtree(episode_path, ignore_errors=True)
-                raise
-            total_steps += len(rewards)
+                total_steps += len(rewards)
 
-        self.update_metadata(
-            {
-                "total_steps": total_steps,
-                "total_episodes": total_episodes,
-                "dataset_size": self.get_size(),
-            }
-        )
+            self.update_metadata(
+                {
+                    "total_steps": total_steps,
+                    "total_episodes": total_episodes,
+                    "dataset_size": self.get_size(),
+                }
+            )
+        except BaseException:
+            # The totals do not include these episodes. This also applies to a
+            # KeyboardInterrupt.
+            for episode_path in new_episode_paths:
+                shutil.rmtree(episode_path, ignore_errors=True)
+            raise
 
 
 class ParquetStorage(ArrowStorage):
