@@ -76,7 +76,7 @@ minari download D4RL/door/human-v2
 ### Load Local Datasets
 
 ```{eval-rst}
-Minari will only be able to load datasets that are stored in your `local root directory  </content/dataset_standards>`_ . To list the local datasets, use the list command:
+Minari will only be able to load datasets that are stored in your :doc:`local root directory </content/dataset_standards>` . To list the local datasets, use the list command:
 ```
 
 ```bash
@@ -147,6 +147,7 @@ EPISODE ID'S SAMPLE 4: [19, 4, 12, 17, 21]
 Notice that in each sample non of the episodes are sampled more than once but the same episode can be retrieved in different :func:`minari.MinariDataset.sample_episodes` calls.
 
 Minari doesn't serve the purpose of creating replay buffers out of the Minari datasets, we leave this task for the user to make for their specific needs.
+
 To create your own buffers and dataloaders, you may need the ability to iterate through an episodes in a deterministic order. This can be achieved with :func:`minari.MinariDataset.iterate_episodes`. This method is a generator that iterates over :class:`minari.EpisodeData` episodes from :class:`minari.MinariDataset`. Specific indices can be also provided. For example:
 ```
 
@@ -208,6 +209,42 @@ Some episodes were removed from the dataset:
 ```
 TOTAL EPISODES ORIGINAL DATASET: 25
 TOTAL EPISODES FILTER DATASET: 18
+```
+
+```{eval-rst}
+When filtering large trajectories by episode return, use the stored episode metadata to select episodes without loading observations or actions. The callable passed to :func:`minari.MinariDataset.filter_episodes_by_metadata` receives the metadata dictionary of one episode:
+```
+
+```python
+import minari
+
+dataset = minari.load_dataset("D4RL/door/human-v2")
+
+# get episodes with a return greater than 500
+filter_dataset = dataset.filter_episodes_by_metadata(
+    lambda metadata: metadata["rewards_sum"] > 500
+)
+```
+
+The predicate can also read statistics recorded by a custom episode metadata callback.
+
+```{eval-rst}
+To compare episodes with each other, read their metadata with :func:`minari.MinariDataset.iterate_episode_metadata`. For example, to keep the 5 episodes with the highest return:
+```
+
+```python
+import minari
+import numpy as np
+
+dataset = minari.load_dataset("D4RL/door/human-v2")
+
+returns = [metadata["rewards_sum"] for metadata in dataset.iterate_episode_metadata()]
+top_indices = dataset.episode_indices[np.argsort(returns)[-5:]]
+top_dataset = minari.MinariDataset(dataset.storage, episode_indices=top_indices)
+```
+
+```{eval-rst}
+Every episode has the ``id`` and ``total_steps`` metadata. Reward statistics and custom keys can be missing for some or all episodes, depending on how the dataset was created. In that case, compute them from the episodes with :func:`minari.MinariDataset.iterate_episodes` or :func:`minari.MinariDataset.filter_episodes`.
 ```
 
 #### Split Dataset
@@ -301,6 +338,8 @@ minari list local
 ```
 
 ```{eval-rst}
+The output dataset can use a different namespace from the inputs. For example, combining into ``benchmarks/door/all-v0`` creates the local ``benchmarks`` and ``benchmarks/door`` namespaces if they are missing.
+
 :func:`minari.combine_datasets` also accepts datasets returned by :func:`minari.MinariDataset.filter_episodes` or :func:`minari.split_dataset`. In this case, only the selected episodes are copied. Episodes keep their order within each input dataset and receive consecutive IDs in the combined dataset. An empty input dataset contributes no episodes.
 ```
 
@@ -324,7 +363,7 @@ combined_dataset = minari.combine_datasets(
 ### Collecting Data
 
 ```{eval-rst}
-Minari can abstract the data collection process. This is achieved by using the :class:`minari.DataCollector` wrapper which stores the environments stepping data in internal memory buffers before saving the dataset into disk. The :class:`minari.DataCollector` wrapper can also perform caching by scheduling the amount of episodes or steps that are stored in-memory before saving the data in a temporary `Minari dataset file </content/dataset_standards>`_ . This wrapper also computes relevant metadata of the dataset while collecting the data.
+Minari can abstract the data collection process. This is achieved by using the :class:`minari.DataCollector` wrapper which stores the environments stepping data in internal memory buffers before saving the dataset into disk. The :class:`minari.DataCollector` wrapper can also perform caching by scheduling the amount of episodes or steps that are stored in-memory before saving the data in a temporary :doc:`Minari dataset file </content/dataset_standards>` . This wrapper also computes relevant metadata of the dataset while collecting the data.
 
 The wrapper is very simple to initialize:
 ```
@@ -339,6 +378,20 @@ env = DataCollector(env, record_infos=True)
 
 ```{eval-rst}
 In this example, the :class:`minari.DataCollector` wraps the `'CartPole-v1'` environment from Gymnasium. We set ``record_infos=True`` so the wrapper will also collect the returned ``info`` dictionaries to create the dataset. For the full list of arguments, read the :class:`minari.DataCollector` documentation.
+
+.. note::
+   The environment spec is saved with the dataset so that :func:`minari.MinariDataset.recover_environment` can rebuild it later. Wrappers that do not inherit from ``gymnasium.utils.RecordConstructorArgs``, such as the ``Monitor`` wrapper from Stable Baselines3, usually cannot be rebuilt, and :class:`minari.DataCollector` warns you if one of them is inside.
+
+   If the wrapper does not change the observations, actions or rewards, apply it outside the collector. Keep a reference to the collector, because ``create_dataset`` must be called on it:
+
+   .. code-block:: python
+
+      collector = DataCollector(gym.make('CartPole-v1'))
+      env = Monitor(collector)
+      # ... step env ...
+      dataset = collector.create_dataset(dataset_id="cartpole/test-v0")
+
+   The changes made by a wrapper outside the collector are not recorded. If the dataset must contain them, keep the wrapper inside, make it inherit from ``RecordConstructorArgs``, and call ``RecordConstructorArgs.__init__`` with its constructor arguments.
 ```
 
 ### Save Dataset
@@ -346,7 +399,7 @@ In this example, the :class:`minari.DataCollector` wraps the `'CartPole-v1'` env
 ```{eval-rst}
 To create a Minari dataset first we need to step the environment with a given policy to allow the :class:`minari.DataCollector` to record the data that will comprise the dataset. This is as simple as just looping through the Gymansium MDP API. For our example we will loop through ``100`` episodes of the ``'CartPole-v1'`` environment with a random policy.
 
-Finally, we need to create the Minari dataset and give it a name id. This is done by calling the :func:`minari.DataCollector.create_dataset` Minari function which will move the temporary data recorded in the :class:`minari.DataCollector` environment to a permanent location in the `local Minari root path </content/dataset_standards>`_ with the Minari dataset standard structure.
+Finally, we need to create the Minari dataset and give it a name id. This is done by calling the :func:`minari.DataCollector.create_dataset` Minari function which will move the temporary data recorded in the :class:`minari.DataCollector` environment to a permanent location in the :doc:`local Minari root path </content/dataset_standards>` with the Minari dataset standard structure.
 
 Extending the code example for the ``'CartPole-v1'`` environment we can create the Minari dataset as follows:
 ```

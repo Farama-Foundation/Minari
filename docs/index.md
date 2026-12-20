@@ -47,8 +47,9 @@ release_notes/index
 Contribute to the Docs <https://github.com/Farama-Foundation/Minari/tree/main/docs>
 ```
 
-```{project-logo} _static/img/minari-text.png
+```{project-logo} _static/img/minari-text-transparent.png
 :alt: Minari Logo
+:class: farama-black-logo-invert
 ```
 
 ```{project-heading}

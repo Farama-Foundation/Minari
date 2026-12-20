@@ -323,7 +323,12 @@ def _decode_info(info_group: h5py.Group) -> Dict:
         if isinstance(value, h5py.Group):
             result[key] = _decode_info(value)
         elif isinstance(value, h5py.Dataset):
-            result[key] = value[()]
+            # str is stored as UTF-8; bytes are stored as ASCII and must stay bytes
+            string_info = h5py.check_string_dtype(value.dtype)
+            if string_info is not None and string_info.encoding == "utf-8":
+                result[key] = value.asstr()[()]
+            else:
+                result[key] = value[()]
         else:
             raise ValueError(
                 "Infos are in an unsupported format; see Minari documentation for supported formats."

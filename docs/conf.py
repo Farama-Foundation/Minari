@@ -128,6 +128,9 @@ sphinx_github_changelog_token = os.environ.get("SPHINX_GITHUB_CHANGELOG_TOKEN")
 
 
 def move_404(app, _):
+    if app.builder.name != "dirhtml":
+        return
+
     src = app.outdir.joinpath("404/index.html")
     dst = app.outdir.joinpath("404.html")
     shutil.move(src, dst)
@@ -141,12 +144,47 @@ def move_404(app, _):
 
 
 def move_dataset_gifs(app, _):
+    if app.builder.name != "dirhtml":
+        return
+
     gif_pathname = app.srcdir.joinpath("datasets", "**", "*.gif")
     for file in list(glob.glob(str(gif_pathname), recursive=True)):
         dest_path = app.outdir + file[len(app.srcdir) :]
         shutil.copy(file, dest_path)
 
 
+def refresh_dataset_links(app, docname, source):
+    # Published dataset metadata still points to the previous docs and script paths.
+    if not docname.startswith("datasets/"):
+        return
+
+    old = "https://metaworld.farama.org/usage/basic_usage/"
+    new = "https://metaworld.farama.org/benchmark/expert_trajectories/"
+    for anchor in ("using-expert-policies", "generate-data-with-expert-policies"):
+        source[0] = source[0].replace(f"{old}#{anchor}", f"{new}#using-expert-policies")
+
+    repo = "https://github.com/Farama-Foundation/minari-dataset-generation-scripts"
+    source[0] = source[0].replace(
+        f"{repo}/tree/main/scripts/MuJoCo/Ant/expert_dataset.py",
+        f"{repo}/blob/main/scripts/mujoco/ant-expert/expert_dataset.py",
+    )
+
+
 def setup(app):
+    app.connect("source-read", refresh_dataset_links)
     app.connect("build-finished", move_404)
     app.connect("build-finished", move_dataset_gifs)
+
+
+# -- Link check (`python docs/_scripts/linkcheck.py`) ---------------------------
+
+linkcheck_timeout = 30
+linkcheck_retries = 2
+# Towards Data Science returns HTTP 403 to linkcheck for this AntMaze citation.
+linkcheck_ignore = [
+    r"https://towardsdatascience\.com/fundamental-iterative-methods-of-"
+    r"reinforcement-learning-df8ff078652a$",
+]
+# GitHub renders line and heading anchors with JavaScript, so they can't be checked;
+# pytorch.org/docs/stable/ is a redirect page without the anchors
+linkcheck_anchors_ignore_for_url = [r"https://github\.com/", r"https://pytorch\.org/"]

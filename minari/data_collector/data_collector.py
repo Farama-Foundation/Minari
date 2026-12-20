@@ -18,7 +18,11 @@ from minari.data_collector.episode_buffer import EpisodeBuffer
 from minari.dataset.minari_dataset import MinariDataset, parse_dataset_id
 from minari.dataset.minari_storage import MinariStorage
 from minari.namespace import create_namespace, list_local_namespaces
-from minari.utils import _generate_dataset_metadata, _generate_dataset_path
+from minari.utils import (
+    _generate_dataset_metadata,
+    _generate_dataset_path,
+    _warn_on_unrecreatable_wrappers,
+)
 
 
 # H5Py supports ints up to uint64
@@ -77,7 +81,7 @@ class DataCollector(gym.Wrapper):
         """Initialize the data collector attributes and create the temporary directory for caching.
 
         Args:
-            env (gym.Env): Gymnasium environment
+            env (gym.Env): Gymnasium environment. Its wrappers should inherit from `gymnasium.utils.RecordConstructorArgs`, otherwise `MinariDataset.recover_environment` may fail.
             step_data_callback (type[StepDataCallback], optional): Callback class to edit/update step databefore storing to buffer. Defaults to StepDataCallback.
             episode_metadata_callback (type[EpisodeMetadataCallback], optional): Callback class to add custom metadata to episode group in HDF5 file. Defaults to EpisodeMetadataCallback.
             record_infos (bool, optional): If True, record the info dictionaries from reset and each step. Missing numeric scalars and arrays in these dictionaries and nested dictionaries are filled with NaN. Defaults to False.
@@ -87,6 +91,15 @@ class DataCollector(gym.Wrapper):
             jpeg_encoding (bool): If True (default), image-space observations and actions are JPEG-encoded on disk (lossy, smaller). Set to False to store raw arrays (lossless but larger).
         """
         super().__init__(env)
+        _warn_on_unrecreatable_wrappers(
+            env.spec,
+            recover_call="recover_environment()",
+            alternative=(
+                "If they do not change the observations, actions or rewards, apply "
+                "them outside the DataCollector and call `create_dataset` on the "
+                "collector: `collector = DataCollector(env); env = Wrapper(collector)`."
+            ),
+        )
         self._step_data_callback = step_data_callback()
         self._episode_metadata_callback = episode_metadata_callback()
 

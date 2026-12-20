@@ -333,20 +333,23 @@ def _encode_info(info: dict) -> Optional[pa.StructArray]:
             if isinstance(values, Sequence):
                 values = np.stack(values)
             if values.ndim == 1:
-                # One scalar per step, such as infos read back from a storage.
                 array = pa.array(values)
+                if pa.types.is_list(array.type):
+                    raise ValueError(
+                        f"Info '{key}' is an object array of sequences, which is not "
+                        "supported. Use an array with a fixed shape per step instead."
+                    )
                 arrays.append(array)
                 fields.append(pa.field(key, array.type))
-                continue
-
-            data_enc = ",".join(str(n) for n in values.shape[1:])
-            values = values.reshape(len(values), -1)
-            dtype = pa.from_numpy_dtype(values.dtype)
-            struct = pa.list_(dtype, list_size=values.shape[1])
-            arrays.append(
-                pa.FixedSizeListArray.from_arrays(values.reshape(-1), type=struct)
-            )
-            fields.append(pa.field(key, struct, metadata={"shape": data_enc}))
+            else:
+                data_enc = ",".join(str(n) for n in values.shape[1:])
+                values = values.reshape(len(values), -1)
+                dtype = pa.from_numpy_dtype(values.dtype)
+                struct = pa.list_(dtype, list_size=values.shape[1])
+                arrays.append(
+                    pa.FixedSizeListArray.from_arrays(values.reshape(-1), type=struct)
+                )
+                fields.append(pa.field(key, struct, metadata={"shape": data_enc}))
 
         else:
             # Let NumPy find the common type of values padded with NaN. Arrow
@@ -391,9 +394,11 @@ def _decode_info(values: pa.Array):
         else:
             value = np.stack(values.field(i).to_numpy(zero_copy_only=False))
             if field.metadata is not None and b"shape" in field.metadata:
-                data_shape = field.metadata[b"shape"].split(b",")
                 # Older versions stored an empty shape for scalars.
-                data_shape = tuple(int(d) for d in data_shape if d)
+                raw_shape = field.metadata[b"shape"]
+                data_shape = (
+                    tuple(int(d) for d in raw_shape.split(b",")) if raw_shape else ()
+                )
                 value = value.reshape(len(value), *data_shape)
             nested_dict[field.name] = value
     return nested_dict
