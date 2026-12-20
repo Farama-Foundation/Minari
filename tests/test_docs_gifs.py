@@ -1,9 +1,14 @@
 import importlib
+import re
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
+import gymnasium as gym
 import numpy as np
 import pytest
+from gymnasium.envs.registration import EnvSpec
 
 
 @pytest.fixture
@@ -22,7 +27,8 @@ def gif_tools(monkeypatch):
 def test_generate_gif_renders_up_to_frame_limit(
     gif_tools, monkeypatch, tmp_path, max_frames, expected_frames
 ):
-    class ReplayEnv:
+    class ReplayEnv(gym.Env):
+        spec = EnvSpec("Replay-v0")
         closed = False
         steps = 0
 
@@ -82,6 +88,8 @@ def test_failed_write_leaves_no_gif(gif_tools, monkeypatch, tmp_path):
         raise OSError("disk full")
 
     env = SimpleNamespace(
+        spec=SimpleNamespace(kwargs={}),
+        unwrapped=None,
         reset=lambda **kwargs: None,
         render=lambda: np.zeros((8, 8, 3), dtype=np.uint8),
         close=lambda: None,
@@ -102,30 +110,188 @@ def test_failed_write_leaves_no_gif(gif_tools, monkeypatch, tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-@pytest.mark.parametrize("is_gif", [False, True])
-def test_cached_gif_requires_image_bytes(gif_tools, monkeypatch, tmp_path, is_gif):
-    if is_gif:
-        body = gif_tools.generate_gif.iio.imwrite(
-            "<bytes>", np.zeros((8, 8, 3), dtype=np.uint8), extension=".gif"
-        )
-    else:
-        body = b"<html></html>"
+@pytest.mark.parametrize(
+    "env_id, kwargs, camera",
+    [
+        ("Hopper-v5", {}, {"camera_name": "track"}),
+        ("Hopper-v5", {"camera_id": 0}, {"camera_id": 0}),
+        (
+            "Hopper-v5",
+            {"default_camera_config": {"distance": 9.0}},
+            {"default_camera_config": {"distance": 9.0}},
+        ),
+        ("InvertedPendulum-v5", {}, {}),  # MuJoCo, without a "track" camera
+        ("CartPole-v1", {}, {}),
+    ],
+)
+def test_camera_follows_agent(gif_tools, env_id, kwargs, camera):
+    if env_id != "CartPole-v1":
+        pytest.importorskip("mujoco")
+    dataset = SimpleNamespace(
+        recover_environment=lambda **extra: gym.make(env_id, **kwargs, **extra)
+    )
 
-    def get(url, timeout):
-        assert url.startswith("https://raw.githubusercontent.com/")
-        assert url.endswith("/example/replay-v0.gif")
-        assert timeout > 0
-        return SimpleNamespace(ok=True, status_code=200, content=body)
+    env = gif_tools.generate_gif._recover_environment(dataset)
 
-    monkeypatch.setattr(gif_tools.requests, "get", get)
+    assert env.spec.kwargs == {"render_mode": "rgb_array", **camera}
+    env.close()
+
+
+@pytest.fixture
+def gif_cache(gif_tools, monkeypatch, tmp_path):
+    """Serve the given (status, body) responses in order, and record the paths."""
+    responses, paths = [], []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            paths.append(self.path)
+            status, body = responses.pop(0)
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setattr(
+        gif_tools, "GIF_CACHE_URL", f"http://127.0.0.1:{server.server_port}/datasets"
+    )
+    monkeypatch.setattr(
+        gif_tools, "GIF_CACHE_RETRY", gif_tools.GIF_CACHE_RETRY.new(backoff_factor=0)
+    )
     monkeypatch.setattr(gif_tools, "DATASET_FOLDER", tmp_path)
-    gif_path = tmp_path / "example" / "replay-v0.gif"
+    yield responses, paths
+    server.shutdown()
+    thread.join()
+    server.server_close()
 
-    if is_gif:
-        assert gif_tools._get_cached_gif("example/replay-v0")
-    else:
-        with pytest.warns(UserWarning, match="Ignoring the cached gif"):
-            assert not gif_tools._get_cached_gif("example/replay-v0")
-    assert gif_path.is_file() is is_gif
-    if is_gif:
-        assert gif_path.read_bytes() == body
+
+GIF = b"GIF89a-content"
+
+
+@pytest.mark.parametrize(
+    "responses, expected, warning",
+    [
+        ([(200, GIF)], True, None),
+        ([(429, b""), (503, b""), (200, GIF)], True, None),
+        ([(404, b"")], False, None),
+        ([(200, b"<html></html>")], False, "Ignoring the cached gif"),
+        ([(503, b"")] * 4, None, "Failed to check the cached gif"),
+        ([(403, b"")], None, "Failed to check the cached gif"),
+    ],
+)
+def test_get_cached_gif(
+    gif_tools, gif_cache, recwarn, tmp_path, responses, expected, warning
+):
+    pending, paths = gif_cache
+    pending.extend(responses)
+
+    assert gif_tools._get_cached_gif("example/replay-v0") is expected
+
+    assert paths == ["/datasets/example/replay-v0.gif"] * len(responses)
+    messages = [str(w.message) for w in recwarn if w.category is UserWarning]
+    assert len(messages) == (warning is not None)
+    assert all(warning in message for message in messages)
+    gif_path = tmp_path / "example" / "replay-v0.gif"
+    assert gif_path.is_file() is (expected is True)
+    if expected:
+        assert gif_path.read_bytes() == GIF
+
+
+@pytest.mark.parametrize("max_new_gifs, expected_new", [(0, 0), (1, 1), (9, 2)])
+def test_new_gifs_are_limited_to_missing_ones(
+    gif_tools, monkeypatch, tmp_path, capsys, max_new_gifs, expected_new
+):
+    class SerialPool:
+        def __init__(self, processes):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def starmap(self, func, args, chunksize):
+            return [func(*arg) for arg in args]
+
+    cache = {
+        "cached-v0": True,
+        "unchecked-v0": None,
+        "missing-a-v0": False,
+        "missing-b-v0": False,
+        "no-env-v0": False,
+    }
+    remote_datasets = {id: {"env_spec": "{}"} for id in cache}
+    remote_datasets["no-env-v0"] = {}
+    new_gifs = {}
+
+    def generate_page(dataset_id, metadata, new_gif):
+        new_gifs[dataset_id] = new_gif
+        return cache[dataset_id] is True
+
+    monkeypatch.setattr(gif_tools, "DATASET_FOLDER", tmp_path)
+    monkeypatch.setattr(
+        gif_tools.minari, "list_remote_datasets", lambda latest_version: remote_datasets
+    )
+    monkeypatch.setattr(gif_tools, "_get_cached_gif", cache.get)
+    monkeypatch.setattr(gif_tools, "Pool", SerialPool)
+    monkeypatch.setattr(gif_tools, "_generate_dataset_page", generate_page)
+
+    gif_tools.main(max_new_gifs)
+
+    assert new_gifs.keys() == cache.keys()
+    selected = {id for id, is_new in new_gifs.items() if is_new}
+    assert len(selected) == expected_new
+    assert selected <= {"missing-a-v0", "missing-b-v0"}
+    output = capsys.readouterr().out
+    assert (
+        "4 of 5 datasets have no GIF preview: "
+        f"{expected_new} failed to generate, "
+        f"{2 - expected_new} were left for later builds, "
+        "1 could not be checked in the cache, 1 have no environment."
+    ) in output
+    assert "Unchecked GIFs: unchecked-v0" in output
+
+
+@pytest.mark.parametrize("builder", ["html", "dirhtml"])
+def test_sphinx_links_and_publishes_gifs(tmp_path, builder):
+    pytest.importorskip("myst_parser")
+    pytest.importorskip("sphinx_gallery")
+    build_main = pytest.importorskip("sphinx.cmd.build").build_main
+    docs_conf = Path(__file__).resolve().parents[1] / "docs" / "conf.py"
+    src, out = tmp_path / "src", tmp_path / "out"
+    (src / "datasets" / "example").mkdir(parents=True)
+    # Use the hooks of the real configuration, without its theme and extensions.
+    (src / "conf.py").write_text(
+        "import runpy\n"
+        "extensions = ['myst_parser']\n"
+        f"setup = runpy.run_path({str(docs_conf)!r})['setup']\n"
+    )
+    (src / "404.md").write_text("# Not found\n")
+    (src / "index.md").write_text(
+        "# Index\n\n```{toctree}\n404\ndatasets/top-v0\ndatasets/example/nested-v0\n```\n"
+    )
+    for dataset_id in ("top-v0", "example/nested-v0"):
+        (src / "datasets" / f"{dataset_id}.gif").write_bytes(GIF)
+        (src / "datasets" / f"{dataset_id}.md").write_text(
+            f"# Dataset\n\n```{{image}} /datasets/{dataset_id}.gif\n```\n"
+        )
+
+    assert build_main(["-q", "-b", builder, str(src), str(out)]) == 0
+
+    for dataset_id in ("top-v0", "example/nested-v0"):
+        page = out / "datasets" / f"{dataset_id}.html"
+        if builder == "dirhtml":
+            page = out / "datasets" / dataset_id / "index.html"
+        published = out / "datasets" / f"{dataset_id}.gif"
+        assert published.read_bytes() == GIF
+        match = re.search(r'<img[^>]*src="([^"]+)"', page.read_text(encoding="utf-8"))
+        assert match is not None
+        assert (page.parent / match[1]).resolve() == published.resolve()
+    assert not (out / "_images").exists()

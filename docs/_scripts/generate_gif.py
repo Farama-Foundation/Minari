@@ -30,6 +30,24 @@ def _space_at(values, index):
         return values[index]
 
 
+def _recover_environment(dataset):
+    """Recover the environment, with a camera that follows the agent if it has one.
+
+    Gymnasium's MuJoCo environments render from a static camera by default, which
+    the agent can walk away from, even if the model has a "track" camera.
+    """
+    env = dataset.recover_environment(render_mode="rgb_array")
+    if {"camera_id", "camera_name", "default_camera_config"} & set(env.spec.kwargs):
+        return env
+    try:
+        env.unwrapped.model.camera("track")
+    except (AttributeError, KeyError):
+        # Not a MuJoCo environment, or its model has no such camera.
+        return env
+    env.close()
+    return dataset.recover_environment(render_mode="rgb_array", camera_name="track")
+
+
 def _render(env):
     """Render a frame, shrunk to GIF_WIDTH if it is wider."""
     frame = Image.fromarray(env.render())
@@ -48,7 +66,7 @@ def generate_gif(dataset_id, path, num_frames=512, fps=32, *, download=False):
         raise ValueError("num_frames and fps must be positive.")
 
     dataset = minari.load_dataset(dataset_id, download=download)
-    env = dataset.recover_environment(render_mode="rgb_array")
+    env = _recover_environment(dataset)
     images = []
 
     try:

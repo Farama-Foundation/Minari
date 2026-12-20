@@ -20,6 +20,8 @@ import generate_env_table
 import generate_gif
 import requests
 from md_utils import dict_to_table
+from requests.adapters import HTTPAdapter
+from urllib3.util import Retry
 
 import minari
 from minari.dataset.minari_dataset import gen_dataset_id, parse_dataset_id
@@ -31,6 +33,13 @@ DATASET_FOLDER = pathlib.Path(__file__).parent.parent.joinpath("datasets")
 NAMESPACE_CONTENTS = defaultdict(OrderedDict)
 GIF_CACHE_URL = (
     "https://raw.githubusercontent.com/Farama-Foundation/Minari/gh-pages/main/datasets"
+)
+# Ignore Retry-After, which could stall the build for longer than a preview is worth.
+GIF_CACHE_RETRY = Retry(
+    total=3,
+    backoff_factor=1,
+    status_forcelist=(429, 500, 502, 503, 504),
+    respect_retry_after_header=False,
 )
 # GIFs are only cached once the whole build is deployed, so each build generates a
 # limited number of them to be sure to finish.
@@ -149,11 +158,13 @@ def main(max_new_gifs: int = MAX_NEW_GIFS):
 
     with ThreadPool(processes=16) as pool:
         cached = pool.map(_get_cached_gif, remote_datasets)
-    cached_gifs = {id for id, is_cached in zip(remote_datasets, cached) if is_cached}
+    # A GIF that couldn't be checked may be published already, so don't replace it.
+    unchecked_gifs = [
+        id for id, status in zip(remote_datasets, cached) if status is None
+    ]
+    uncached = [id for id, status in zip(remote_datasets, cached) if status is False]
     missing_gifs = [
-        dataset_id
-        for dataset_id, metadata in remote_datasets.items()
-        if dataset_id not in cached_gifs and metadata.get("env_spec") is not None
+        id for id in uncached if remote_datasets[id].get("env_spec") is not None
     ]
     # Sample, so that datasets that always fail can't use up the limit of every build.
     new_gifs = set(
@@ -177,25 +188,32 @@ def main(max_new_gifs: int = MAX_NEW_GIFS):
         f"{has_gif.count(False)} of {len(has_gif)} datasets have no GIF preview: "
         f"{len(failed)} failed to generate, "
         f"{len(missing_gifs) - len(new_gifs)} were left for later builds, "
-        f"{len(has_gif) - len(cached_gifs) - len(missing_gifs)} have no environment."
+        f"{len(unchecked_gifs)} could not be checked in the cache, "
+        f"{len(uncached) - len(missing_gifs)} have no environment."
     )
+    if unchecked_gifs:
+        print(f"Unchecked GIFs: {', '.join(sorted(unchecked_gifs))}")
     if failed:
         print(f"Failed GIFs: {', '.join(failed)}")
 
     del os.environ["TQDM_DISABLE"]
 
 
-def _get_cached_gif(dataset_id: str) -> bool:
+def _get_cached_gif(dataset_id: str) -> bool | None:
+    """Fetch a published GIF and return whether there is one, or None if unknown."""
     try:
-        response = requests.get(f"{GIF_CACHE_URL}/{dataset_id}.gif", timeout=10)
+        with requests.Session() as session:
+            session.mount(GIF_CACHE_URL, HTTPAdapter(max_retries=GIF_CACHE_RETRY))
+            response = session.get(f"{GIF_CACHE_URL}/{dataset_id}.gif", timeout=10)
+        if response.status_code == 404:
+            return False
+        response.raise_for_status()
     except requests.RequestException as e:
-        warnings.warn(f"Failed to fetch the cached gif for {dataset_id}: {e}")
-        return False
-    if response.status_code == 404:
-        return False
-    if not response.ok or not response.content.startswith((b"GIF87a", b"GIF89a")):
+        warnings.warn(f"Failed to check the cached gif for {dataset_id}: {e}")
+        return None
+    if not response.content.startswith((b"GIF87a", b"GIF89a")):
         warnings.warn(
-            f"Ignoring the cached gif for {dataset_id}: HTTP {response.status_code}, "
+            f"Ignoring the cached gif for {dataset_id}: "
             f"content starts with {response.content[:16]!r}"
         )
         return False
