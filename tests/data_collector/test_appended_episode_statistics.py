@@ -91,6 +91,33 @@ def test_filter_by_metadata_skips_episode_payloads(data_format, monkeypatch):
     assert len(empty) == empty.total_steps == 0
 
 
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_iterate_episode_metadata(data_format, monkeypatch):
+    with DataCollector(
+        gym.make("Pendulum-v1", max_episode_steps=5),
+        data_format=data_format,
+        episode_metadata_callback=CountingMetadataCallback,
+    ) as collector:
+        for seed in range(4):
+            collect_episode(collector, seed)
+        dataset = collector.create_dataset("pendulum-iterate-metadata-v0")
+
+    view = MinariDataset(dataset.storage, episode_indices=np.array([3, 0, 2]))
+    returns = [episode.rewards.sum() for episode in view]
+
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("Iterating metadata loaded an episode payload")
+
+    monkeypatch.setattr(view.storage, "get_episodes", unexpected_read)
+    metadata = list(view.iterate_episode_metadata())
+    assert [meta["id"] for meta in metadata] == [3, 0, 2]
+    assert [meta["callback_episode_id"] for meta in metadata] == [3, 0, 2]
+    assert [meta["rewards_sum"] for meta in metadata] == returns
+
+    assert [meta["id"] for meta in view.iterate_episode_metadata([2, 1])] == [2, 1]
+    assert list(view.iterate_episode_metadata([])) == []
+
+
 def test_failed_metadata_predicate_releases_hdf5_handle():
     with DataCollector(
         gym.make("Pendulum-v1", max_episode_steps=5), data_format="hdf5"
