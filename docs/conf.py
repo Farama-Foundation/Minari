@@ -153,6 +153,38 @@ def copy_dataset_gifs(app, exception):
         shutil.copyfile(gif_path, destination)
 
 
+def refresh_dataset_links(app, docname, source):
+    # Published dataset metadata still points to the previous docs and script paths.
+    if not docname.startswith("datasets/"):
+        return
+
+    old = "https://metaworld.farama.org/usage/basic_usage/"
+    new = "https://metaworld.farama.org/benchmark/expert_trajectories/"
+    for anchor in ("using-expert-policies", "generate-data-with-expert-policies"):
+        source[0] = source[0].replace(f"{old}#{anchor}", f"{new}#using-expert-policies")
+
+    repo = "https://github.com/Farama-Foundation/minari-dataset-generation-scripts"
+    source[0] = source[0].replace(
+        f"{repo}/tree/main/scripts/MuJoCo/Ant/expert_dataset.py",
+        f"{repo}/blob/main/scripts/mujoco/ant-expert/expert_dataset.py",
+    )
+
+
 def setup(app):
+    app.connect("source-read", refresh_dataset_links)
     app.connect("build-finished", move_404)
     app.connect("build-finished", copy_dataset_gifs)
+
+
+# -- Link check (`python docs/_scripts/linkcheck.py`) ---------------------------
+
+linkcheck_timeout = 30
+linkcheck_retries = 2
+# Towards Data Science returns HTTP 403 to linkcheck for this AntMaze citation.
+linkcheck_ignore = [
+    r"https://towardsdatascience\.com/fundamental-iterative-methods-of-"
+    r"reinforcement-learning-df8ff078652a$",
+]
+# GitHub renders line and heading anchors with JavaScript, so they can't be checked;
+# pytorch.org/docs/stable/ is a redirect page without the anchors
+linkcheck_anchors_ignore_for_url = [r"https://github\.com/", r"https://pytorch\.org/"]

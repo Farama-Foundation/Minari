@@ -1,5 +1,5 @@
 import os
-from typing import Callable, Dict, Optional, Type
+from typing import Callable, Dict, Optional, Tuple, Type
 
 from minari.storage.remotes.cloud_storage import CloudStorage
 
@@ -23,6 +23,18 @@ _registry: Dict[str, Callable[[], Type[CloudStorage]]] = {
     "gcp": get_gcps,
     "hf": get_hfs,
 }
+
+
+def split_remote_path(dataset_id: str) -> Tuple[Optional[str], str]:
+    """Split ``hf://user/namespace/name-v0`` into ``hf://user`` and ``namespace/name-v0``.
+
+    The remote is None if ``dataset_id`` is a plain dataset id.
+    """
+    if "://" not in dataset_id:
+        return None, dataset_id
+    remote_type, path = dataset_id.split("://", maxsplit=1)
+    remote_name, dataset_id = path.split("/", maxsplit=1)
+    return f"{remote_type}://{remote_name}", dataset_id
 
 
 def get_cloud_storage(

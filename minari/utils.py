@@ -135,6 +135,10 @@ def combine_datasets(datasets_to_combine: List[MinariDataset], new_dataset_id: s
     """
     combined_dataset_env_spec = validate_datasets_to_combine(datasets_to_combine)
 
+    namespace = parse_dataset_id(new_dataset_id)[0]
+    if namespace is not None and namespace not in list_local_namespaces():
+        create_namespace(namespace)
+
     new_dataset_path = get_dataset_path(new_dataset_id)
     new_dataset_path.mkdir()
     new_storage = MinariStorage.new(
@@ -241,6 +245,40 @@ def _generate_dataset_path(dataset_id: str) -> str | os.PathLike:
     return dataset_path
 
 
+def _warn_on_unrecreatable_wrappers(
+    env_spec: Optional[EnvSpec],
+    recover_call: str,
+    alternative: str,
+    stacklevel: int = 3,
+) -> None:
+    """Warn if the spec contains wrappers that `gym.make` may not be able to rebuild.
+
+    Gymnasium records ``kwargs=None`` for wrappers that do not inherit from
+    ``gymnasium.utils.RecordConstructorArgs``, and `gym.make` raises on them. The
+    exception is a wrapper applied by the environment's own entry point, which
+    `gym.make` does not need to rebuild. The spec does not tell the two cases apart.
+
+    Args:
+        env_spec (EnvSpec, optional): the spec that will be saved with the dataset.
+        recover_call (str): the `MinariDataset` call that may fail, used in the message.
+        alternative (str): what the user can do instead of changing the wrappers.
+        stacklevel (int): passed to `warnings.warn`. The default points at the caller of the function that calls this helper.
+    """
+    if env_spec is None:
+        return
+    names = [w.name for w in env_spec.additional_wrappers if w.kwargs is None]
+    if names:
+        warnings.warn(
+            "These environment wrappers do not inherit from "
+            f"`gymnasium.utils.RecordConstructorArgs`: {', '.join(names)}. They will "
+            f"be saved in the dataset, and `{recover_call}` may fail. {alternative} "
+            "Otherwise, make them inherit from `RecordConstructorArgs` and call "
+            "`RecordConstructorArgs.__init__` with their constructor arguments.",
+            UserWarning,
+            stacklevel=stacklevel,
+        )
+
+
 def _generate_dataset_metadata(
     dataset_id: str,
     env_spec: Optional[EnvSpec],
@@ -329,6 +367,12 @@ def _generate_dataset_metadata(
                 "The `eval_env` argument must be of types str|EnvSpec|gym.Env"
             )
         assert eval_env_spec is not None
+        _warn_on_unrecreatable_wrappers(
+            eval_env_spec,
+            recover_call="recover_environment(eval_env=True)",
+            alternative="If possible, pass an `eval_env` without them.",
+            stacklevel=4,
+        )
         dataset_metadata["eval_env_spec"] = eval_env_spec.to_json()
 
     if env_spec is None:
@@ -435,6 +479,12 @@ def create_dataset_from_buffers(
             env_spec = env.spec
         else:
             raise TypeError("Unsupported env type")
+
+        _warn_on_unrecreatable_wrappers(
+            env_spec,
+            recover_call="recover_environment()",
+            alternative="If possible, pass an `env` without them.",
+        )
 
         gym_env: gym.Env = gym.make(env) if isinstance(env, (str, EnvSpec)) else env
         observation_space = observation_space or gym_env.observation_space

@@ -247,6 +247,72 @@ def test_add_episodes_with_nested_infos(tmp_dataset_dir, data_format):
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
+def test_string_infos_round_trip(tmp_dataset_dir, data_format):
+    action_space = spaces.Box(-1, 1, shape=(2,))
+    observation_space = spaces.Box(-1, 1, shape=(3,))
+    steps_per_episode = 3
+    words = ["start", "pick", "place", "d\u00e9j\u00e0 vu"]
+
+    def _info(step):
+        return {"phase": words[step], "nested": {"label": words[step].upper()}}
+
+    buffer = EpisodeBuffer(observations=observation_space.sample(), infos=_info(0))
+    for i in range(1, steps_per_episode + 1):
+        step_data: StepData = {
+            "observation": observation_space.sample(),
+            "action": action_space.sample(),
+            "reward": 0.0,
+            "terminated": i == steps_per_episode,
+            "truncated": False,
+            "info": _info(i),
+        }
+        buffer = buffer.add_step_data(step_data)
+
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=observation_space,
+        action_space=action_space,
+        data_format=data_format,
+    )
+    storage.update_episodes([buffer])
+
+    infos = next(iter(storage.get_episodes([0])))["infos"]
+    assert list(infos["phase"]) == words
+    assert list(infos["nested"]["label"]) == [word.upper() for word in words]
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_bytes_infos_round_trip(tmp_dataset_dir, data_format):
+    action_space = spaces.Box(-1, 1, shape=(2,))
+    observation_space = spaces.Box(-1, 1, shape=(3,))
+    steps_per_episode = 3
+    ascii_values = [b"a", b"bc", b"d", b"e"]
+    binary_values = [b"\xff\x01", b"a", "\u00e9".encode(), b"\x80"]
+
+    buffer = EpisodeBuffer(
+        id=0,
+        observations=list(np.zeros((steps_per_episode + 1, 3), dtype=np.float32)),
+        actions=list(np.zeros((steps_per_episode, 2), dtype=np.float32)),
+        rewards=[0.0] * steps_per_episode,
+        terminations=[False, False, True],
+        truncations=[False] * steps_per_episode,
+        infos={"ascii": ascii_values, "nested": {"binary": binary_values}},
+    )
+
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=observation_space,
+        action_space=action_space,
+        data_format=data_format,
+    )
+    storage.update_episodes([buffer])
+
+    infos = next(iter(storage.get_episodes([0])))["infos"]
+    assert list(infos["ascii"]) == ascii_values
+    assert list(infos["nested"]["binary"]) == binary_values
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
 def test_get_episodes_from_iterator(tmp_dataset_dir, data_format):
     observation_space = spaces.Box(-1, 1, shape=(3,))
     action_space = spaces.Discrete(4)
@@ -605,3 +671,85 @@ def test_update_from_storage_selection(tmp_path, data_format, selection):
         assert data_equivalence(result, {**original, "id": index})
     assert source.total_episodes == 3
     assert source.total_steps == 9
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_scalar_and_1d_ndarray_infos_round_trip_and_copy(tmp_path, data_format):
+    """Round-trip 1D ndarray and 0D ndarray infos, and copy scalar infos between storages."""
+    observation_space = spaces.Box(-1, 1, shape=(2,), dtype=np.float32)
+    action_space = spaces.Discrete(2)
+
+    source = MinariStorage.new(
+        tmp_path / "source", observation_space, action_space, data_format=data_format
+    )
+    target = MinariStorage.new(
+        tmp_path / "target", observation_space, action_space, data_format=data_format
+    )
+
+    buffer = EpisodeBuffer(
+        observations=np.zeros((3, 2), dtype=np.float32),
+        actions=np.array([0, 1]),
+        rewards=np.array([1.0, 2.0]),
+        terminations=np.array([False, True]),
+        truncations=np.array([False, False]),
+        infos={
+            "step": [0, 1, 2],
+            "flag": np.array([True, False, True]),
+            "score": [np.array(0.5), np.array(1.5), np.array(2.5)],
+            "nested": {"vec": np.array([[1, 2], [3, 4], [5, 6]])},
+        },
+    )
+    source.update_episodes([buffer])
+    source_ep = next(iter(source.get_episodes([0])))
+    expected_infos = {
+        "step": np.array([0, 1, 2]),
+        "flag": np.array([True, False, True]),
+        "score": np.array([0.5, 1.5, 2.5]),
+        "nested": {"vec": np.array([[1, 2], [3, 4], [5, 6]])},
+    }
+    np.testing.assert_equal(source_ep["infos"], expected_infos)
+
+    target.update_from_storage(source)
+    copied_ep = next(iter(target.get_episodes([0])))
+    np.testing.assert_equal(copied_ep["infos"], expected_infos)
+
+
+def test_arrow_decode_info_empty_shape_metadata():
+    """Decode legacy Arrow info columns stored with empty shape metadata."""
+    import pyarrow as pa
+
+    from minari.dataset._storages.arrow_storage import _decode_info
+
+    struct_type = pa.list_(pa.int64(), list_size=1)
+    array = pa.FixedSizeListArray.from_arrays(
+        np.array([10, 20, 30], dtype=np.int64), type=struct_type
+    )
+    info_array = pa.StructArray.from_arrays(
+        [array], fields=[pa.field("step", struct_type, metadata={"shape": ""})]
+    )
+    decoded = _decode_info(info_array)
+    np.testing.assert_array_equal(decoded["step"], np.array([10, 20, 30]))
+
+
+@pytest.mark.parametrize("data_format", ["arrow", "parquet"])
+def test_ragged_object_array_info_rejected_on_write(tmp_path, data_format):
+    """Reject ragged object array infos on write, as they cannot be read back."""
+    storage = MinariStorage.new(
+        tmp_path / "source",
+        spaces.Box(-1, 1, shape=(2,), dtype=np.float32),
+        spaces.Discrete(2),
+        data_format=data_format,
+    )
+    ragged = np.empty(3, dtype=object)
+    ragged[:] = [[1, 2], [3], [4, 5, 6]]
+    buffer = EpisodeBuffer(
+        observations=np.zeros((3, 2), dtype=np.float32),
+        actions=np.array([0, 1]),
+        rewards=np.array([1.0, 2.0]),
+        terminations=np.array([False, True]),
+        truncations=np.array([False, False]),
+        infos={"ragged": ragged},
+    )
+    with pytest.raises(ValueError, match="ragged"):
+        storage.update_episodes([buffer])
+    assert storage.total_episodes == 0
