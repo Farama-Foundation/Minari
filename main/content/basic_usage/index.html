@@ -1532,6 +1532,18 @@ minari<span class="w"> </span>list<span class="w"> </span><span class="nb">local
 </pre></div>
 </div>
 <p>In this example, the <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> wraps the <cite>‘CartPole-v1’</cite> environment from Gymnasium. We set <code class="docutils literal notranslate"><span class="pre">record_infos=True</span></code> so the wrapper will also collect the returned <code class="docutils literal notranslate"><span class="pre">info</span></code> dictionaries to create the dataset. For the full list of arguments, read the <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> documentation.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The environment spec is saved with the dataset so that <a class="reference internal" href="../../api/minari_dataset/minari_dataset/#minari.MinariDataset.recover_environment" title="minari.MinariDataset.recover_environment"><code class="xref py py-func docutils literal notranslate"><span class="pre">minari.MinariDataset.recover_environment()</span></code></a> can rebuild it later. Wrappers that do not inherit from <code class="docutils literal notranslate"><span class="pre">gymnasium.utils.RecordConstructorArgs</span></code>, such as the <code class="docutils literal notranslate"><span class="pre">Monitor</span></code> wrapper from Stable Baselines3, usually cannot be rebuilt, and <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> warns you if one of them is inside.</p>
+<p>If the wrapper does not change the observations, actions or rewards, apply it outside the collector. Keep a reference to the collector, because <code class="docutils literal notranslate"><span class="pre">create_dataset</span></code> must be called on it:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">collector</span> <span class="o">=</span> <span class="n">DataCollector</span><span class="p">(</span><span class="n">gym</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="s1">'CartPole-v1'</span><span class="p">))</span>
+<span class="n">env</span> <span class="o">=</span> <span class="n">Monitor</span><span class="p">(</span><span class="n">collector</span><span class="p">)</span>
+<span class="c1"># ... step env ...</span>
+<span class="n">dataset</span> <span class="o">=</span> <span class="n">collector</span><span class="o">.</span><span class="n">create_dataset</span><span class="p">(</span><span class="n">dataset_id</span><span class="o">=</span><span class="s2">"cartpole/test-v0"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The changes made by a wrapper outside the collector are not recorded. If the dataset must contain them, keep the wrapper inside, make it inherit from <code class="docutils literal notranslate"><span class="pre">RecordConstructorArgs</span></code>, and call <code class="docutils literal notranslate"><span class="pre">RecordConstructorArgs.__init__</span></code> with its constructor arguments.</p>
+</div>
 </section>
 <section id="save-dataset">
 <h3>Save Dataset<a class="headerlink" href="#save-dataset" title="Link to this heading">¶</a></h3>

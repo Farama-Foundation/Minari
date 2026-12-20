@@ -1514,6 +1514,40 @@
     <span class="k">return</span> <span class="n">dataset_path</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_warn_on_unrecreatable_wrappers</span><span class="p">(</span>
+    <span class="n">env_spec</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">EnvSpec</span><span class="p">],</span>
+    <span class="n">recover_call</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">alternative</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">stacklevel</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">3</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Warn if the spec contains wrappers that `gym.make` may not be able to rebuild.</span>
+
+<span class="sd">    Gymnasium records ``kwargs=None`` for wrappers that do not inherit from</span>
+<span class="sd">    ``gymnasium.utils.RecordConstructorArgs``, and `gym.make` raises on them. The</span>
+<span class="sd">    exception is a wrapper applied by the environment's own entry point, which</span>
+<span class="sd">    `gym.make` does not need to rebuild. The spec does not tell the two cases apart.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        env_spec (EnvSpec, optional): the spec that will be saved with the dataset.</span>
+<span class="sd">        recover_call (str): the `MinariDataset` call that may fail, used in the message.</span>
+<span class="sd">        alternative (str): what the user can do instead of changing the wrappers.</span>
+<span class="sd">        stacklevel (int): passed to `warnings.warn`. The default points at the caller of the function that calls this helper.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">env_spec</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">w</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">env_spec</span><span class="o">.</span><span class="n">additional_wrappers</span> <span class="k">if</span> <span class="n">w</span><span class="o">.</span><span class="n">kwargs</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">names</span><span class="p">:</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+            <span class="s2">"These environment wrappers do not inherit from "</span>
+            <span class="sa">f</span><span class="s2">"`gymnasium.utils.RecordConstructorArgs`: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">names</span><span class="p">)</span><span class="si">}</span><span class="s2">. They will "</span>
+            <span class="sa">f</span><span class="s2">"be saved in the dataset, and `</span><span class="si">{</span><span class="n">recover_call</span><span class="si">}</span><span class="s2">` may fail. </span><span class="si">{</span><span class="n">alternative</span><span class="si">}</span><span class="s2"> "</span>
+            <span class="s2">"Otherwise, make them inherit from `RecordConstructorArgs` and call "</span>
+            <span class="s2">"`RecordConstructorArgs.__init__` with their constructor arguments."</span><span class="p">,</span>
+            <span class="ne">UserWarning</span><span class="p">,</span>
+            <span class="n">stacklevel</span><span class="o">=</span><span class="n">stacklevel</span><span class="p">,</span>
+        <span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_generate_dataset_metadata</span><span class="p">(</span>
     <span class="n">dataset_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">env_spec</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">EnvSpec</span><span class="p">],</span>
@@ -1602,6 +1636,12 @@
                 <span class="s2">"The `eval_env` argument must be of types str|EnvSpec|gym.Env"</span>
             <span class="p">)</span>
         <span class="k">assert</span> <span class="n">eval_env_spec</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="n">_warn_on_unrecreatable_wrappers</span><span class="p">(</span>
+            <span class="n">eval_env_spec</span><span class="p">,</span>
+            <span class="n">recover_call</span><span class="o">=</span><span class="s2">"recover_environment(eval_env=True)"</span><span class="p">,</span>
+            <span class="n">alternative</span><span class="o">=</span><span class="s2">"If possible, pass an `eval_env` without them."</span><span class="p">,</span>
+            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
+        <span class="p">)</span>
         <span class="n">dataset_metadata</span><span class="p">[</span><span class="s2">"eval_env_spec"</span><span class="p">]</span> <span class="o">=</span> <span class="n">eval_env_spec</span><span class="o">.</span><span class="n">to_json</span><span class="p">()</span>
 
     <span class="k">if</span> <span class="n">env_spec</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -1710,6 +1750,12 @@
             <span class="n">env_spec</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">spec</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"Unsupported env type"</span><span class="p">)</span>
+
+        <span class="n">_warn_on_unrecreatable_wrappers</span><span class="p">(</span>
+            <span class="n">env_spec</span><span class="p">,</span>
+            <span class="n">recover_call</span><span class="o">=</span><span class="s2">"recover_environment()"</span><span class="p">,</span>
+            <span class="n">alternative</span><span class="o">=</span><span class="s2">"If possible, pass an `env` without them."</span><span class="p">,</span>
+        <span class="p">)</span>
 
         <span class="n">gym_env</span><span class="p">:</span> <span class="n">gym</span><span class="o">.</span><span class="n">Env</span> <span class="o">=</span> <span class="n">gym</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">env</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">EnvSpec</span><span class="p">))</span> <span class="k">else</span> <span class="n">env</span>
         <span class="n">observation_space</span> <span class="o">=</span> <span class="n">observation_space</span> <span class="ow">or</span> <span class="n">gym_env</span><span class="o">.</span><span class="n">observation_space</span>
