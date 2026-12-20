@@ -456,6 +456,39 @@ for episode_id in range(total_episodes):
 ```
 
 
+### Collect Data from Vector Environments
+
+```{eval-rst}
+To collect data from several environments in parallel, wrap a `Gymnasium vector environment <https://gymnasium.farama.org/api/vector/>`_ with :class:`minari.VectorDataCollector`. It keeps one episode buffer per sub-environment, splits the batched step data, and stores each episode as soon as it finishes, in the same format as :class:`minari.DataCollector`. The dataset uses the single (unbatched) observation and action spaces, and the sub-environments are reset automatically by the vector environment:
+```
+
+```python
+import gymnasium as gym
+from minari import VectorDataCollector
+
+env = gym.make_vec('CartPole-v1', num_envs=4, vectorization_mode="sync")
+env = VectorDataCollector(env, record_infos=True)
+
+env.reset(seed=123)
+for _ in range(500):
+    # random action policy, one action per sub-environment
+    actions = env.action_space.sample()
+    obs, rew, terminated, truncated, info = env.step(actions)
+
+dataset = env.create_dataset(
+    dataset_id="cartpole/test-vector-v0",
+    algorithm_name="Random-Policy",
+    code_permalink="https://github.com/Farama-Foundation/Minari",
+    author="Farama",
+    author_email="contact@farama.org"
+)
+```
+
+```{eval-rst}
+The episodes that are still running when the dataset is created are stored as truncated. The episodes started with ``env.reset(seed=123)`` record the seeds ``123``, ``124``, ... of their sub-environments, while the episodes started by an automatic reset have no seed.
+```
+
+
 ## Using Namespaces
 
 ```{eval-rst}
