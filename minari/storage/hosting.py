@@ -1,17 +1,19 @@
 from __future__ import annotations
 
 import importlib.metadata
+import json
 import os
 import warnings
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Dict, Optional
 
 from minari.dataset.minari_dataset import gen_dataset_id, parse_dataset_id
-from minari.dataset.minari_storage import MinariStorage
+from minari.dataset.minari_storage import METADATA_FILE_NAME, MinariStorage
 from minari.storage.datasets_root_dir import get_dataset_path
 from minari.storage.local import load_dataset
-from minari.storage.remotes import get_cloud_storage
+from minari.storage.remotes import get_cloud_storage, split_remote_path
 
 
 # Use importlib due to circular import when: "from minari import __version__"
@@ -73,11 +75,7 @@ def download_dataset(dataset_id: str, force_download: bool = False):
         namespace_hierarchy,
     )
 
-    remote_path = None
-    if "://" in dataset_id:
-        remote_type, remote_path = dataset_id.split("://", maxsplit=1)
-        remote_path, dataset_id = remote_path.split("/", maxsplit=1)
-        remote_path = f"{remote_type}://{remote_path}"
+    remote_path, dataset_id = split_remote_path(dataset_id)
 
     (
         namespace,
@@ -170,6 +168,8 @@ def download_dataset(dataset_id: str, force_download: bool = False):
     if dataset_version in compatible_dataset_versions:
         data_path = file_path.joinpath("data")
         metadata = MinariStorage.read_raw_metadata(data_path)
+        if metadata.get("dataset_id") != dataset_id:
+            _set_local_dataset_id(data_path, metadata, dataset_id)
         combined_datasets = metadata.get("combined_datasets", [])
 
         # If the dataset is a combination of other datasets download the subdatasets recursively
@@ -181,7 +181,21 @@ def download_dataset(dataset_id: str, force_download: bool = False):
                 print(f" * {name}")
             print("\nDownloading extra datasets ...")
             for dataset in combined_datasets:
+                # The sub-datasets can be hosted next to the combined one or in the default remote
+                if remote_path is not None and dataset in list_remote_datasets(
+                    remote_path=remote_path, prefix=dataset
+                ):
+                    dataset = f"{remote_path}/{dataset}"
                 download_dataset(dataset_id=dataset)
+
+
+def _set_local_dataset_id(data_path: Path, metadata: dict, dataset_id: str):
+    """Make the id in the metadata match the local path, as `list_local_datasets` requires.
+
+    They differ when a dataset was uploaded to a different namespace than it was created in.
+    """
+    with open(data_path / METADATA_FILE_NAME, "w") as f:
+        json.dump({**metadata, "dataset_id": dataset_id}, f)
 
 
 def list_remote_datasets(
@@ -205,20 +219,21 @@ def list_remote_datasets(
     from minari import supported_dataset_versions
 
     cloud_storage = get_cloud_storage(remote_path=remote_path)
-    dataset_ids = cloud_storage.list_datasets(prefix=prefix)
+    dataset_ids = list(cloud_storage.list_datasets(prefix=prefix))
 
     with ThreadPoolExecutor(max_workers=10) as executor:
         remote_metadatas = executor.map(cloud_storage.get_dataset_metadata, dataset_ids)
 
     remote_datasets = {}
     max_version = defaultdict(dict)
-    for metadata in remote_metadatas:
+    for dataset_id, metadata in zip(dataset_ids, remote_metadatas):
         supported_dataset = metadata.get("minari_version") in supported_dataset_versions
         if compatible_minari_version and not supported_dataset:
             continue
 
-        dataset_id = metadata["dataset_id"]
-        remote_datasets[dataset_id] = metadata
+        # Use the id the dataset is hosted under: the one in the metadata can be different
+        # if the dataset was uploaded to another namespace, and can't be used to download it.
+        remote_datasets[dataset_id] = {**metadata, "dataset_id": dataset_id}
 
         if latest_version:
             namespace, dataset_name, version = parse_dataset_id(dataset_id)

@@ -189,5 +189,7 @@ def test_download_namespace_metadata(namespace):
     download_namespace_metadata(namespace, overwrite=True)
     assert get_namespace_metadata(namespace) != metadata
 
-    with pytest.raises(ValueError, match="doesn't exist in the remote Farama server."):
+    with pytest.raises(
+        ValueError, match="doesn't exist in the remote 'hf://farama-minari'"
+    ):
         download_namespace_metadata("non_existent_namespace")

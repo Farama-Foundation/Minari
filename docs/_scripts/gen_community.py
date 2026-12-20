@@ -194,10 +194,12 @@ def _generate_dataset_group_pages(group_entry):
         namespace_contents = defaultdict(OrderedDict)
 
         for dataset_id, metadata in remote_datasets.items():
+            load_path = f"{remote_path}/{dataset_id}"
+            # The pages are already in the group folder, so drop the group from their path
+            dataset_id = dataset_id.removeprefix(f"{prefix}/")
             namespace, dataset_name, version = parse_dataset_id(dataset_id)
 
             # Generate dataset page
-            load_path = f"{remote_path}/{dataset_id}"
             _generate_dataset_page(dataset_id, metadata, group_folder, load_path)
 
             # Build namespace hierarchy

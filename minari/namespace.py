@@ -9,6 +9,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from minari.storage import get_dataset_path
 from minari.storage.hosting import get_cloud_storage
 from minari.storage.local import list_non_hidden_dirs
+from minari.storage.remotes import DEFAULT_REMOTE
 
 
 NAMESPACE_REGEX = re.compile(r"[-_\w][-_\w/]*[-_\w]+")
@@ -203,9 +204,11 @@ def download_namespace_metadata(
             UserWarning,
         )
         return
+    if remote_path is None:
+        remote_path = os.getenv("MINARI_REMOTE", DEFAULT_REMOTE)
     if namespace not in list_remote_namespaces(remote_path=remote_path):
         raise ValueError(
-            f"The namespace '{namespace}' doesn't exist in the remote Farama server."
+            f"The namespace '{namespace}' doesn't exist in the remote '{remote_path}'."
         )
 
     cloud_storage = get_cloud_storage(remote_path=remote_path)
