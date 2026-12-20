@@ -134,18 +134,25 @@ class DataCollector(gym.Wrapper):
         """Gymnasium step method.
 
         If the data of a step can't be recorded, for example because the structure of
-        its info changes, this method raises an error. The episode then misses a
-        transition, so :meth:`reset` must be called before the next step. The steps
-        recorded before the error are kept as a truncated episode.
+        its info changes or the step data callback fails, this method raises an error.
+        The episode then misses a transition, so :meth:`reset` must be called before
+        the next step. The steps recorded before the error are kept as a truncated
+        episode.
+
+        If a finished episode can't be written to the storage, the error is raised and
+        that episode is discarded. The episodes that are already stored are kept.
         """
         if self._reset_needed:
             raise gym.error.ResetNeeded(
-                "The previous step was not recorded because its data was rejected. "
-                "Call `reset()` before the next `step()`, so that the episode does "
-                "not continue with a missing transition."
+                "Call `reset()` before the next `step()`. The current episode can't "
+                "continue, because a step was not recorded or because the episode was "
+                "already closed."
             )
 
         obs, rew, terminated, truncated, info = self.env.step(action)
+        # The environment has advanced. If anything below fails, the transition is
+        # missing and the episode can't continue.
+        self._reset_needed = True
 
         step_data = self._step_data_callback(
             env=self.env,
@@ -171,24 +178,19 @@ class DataCollector(gym.Wrapper):
         assert self._buffer is not None
         if not self._record_infos:
             step_data["info"] = {}
-        try:
-            self._buffer = self._buffer.add_step_data(
-                step_data, store_none=self._storage.FORMAT != "hdf5"
-            )
-        except Exception:
-            # The environment has already advanced, so the episode can't continue.
-            self._reset_needed = True
-            raise
+        self._buffer = self._buffer.add_step_data(
+            step_data, store_none=self._storage.FORMAT != "hdf5"
+        )
 
         if step_data["terminated"] or step_data["truncated"]:
-            self._storage.update_episodes([self._buffer])
-            self._episode_id += 1
+            self._flush_to_storage()
             self._buffer = EpisodeBuffer(
                 id=self._episode_id,
                 observations=step_data["observation"],
-                infos=step_data["info"],
+                infos=_copy_containers(step_data["info"]),
             )
 
+        self._reset_needed = False
         return obs, rew, terminated, truncated, info
 
     def reset(
@@ -232,7 +234,7 @@ class DataCollector(gym.Wrapper):
             seed=seed,
             options=options,
             observations=step_data["observation"],
-            infos=step_data["info"] if self._record_infos else None,
+            infos=_copy_containers(step_data["info"]) if self._record_infos else None,
         )
         self._reset_needed = False
         return obs, info
@@ -327,12 +329,23 @@ class DataCollector(gym.Wrapper):
         return MinariDataset(dataset_path)
 
     def _flush_to_storage(self):
-        if self._buffer is not None and len(self._buffer) > 0:
-            if not self._buffer.terminations[-1]:
-                self._buffer.truncations[-1] = True
-            self._storage.update_episodes([self._buffer])
+        # Clear the buffer first: an episode that can't be written must not block the
+        # following ones.
+        buffer, self._buffer = self._buffer, None
+        self._reset_needed = True
+        if buffer is not None and len(buffer) > 0:
+            if not buffer.terminations[-1]:
+                buffer.truncations[-1] = True
+            try:
+                self._storage.update_episodes([buffer])
+            except Exception as error:
+                error.add_note(
+                    "Minari could not write this episode and discarded it. The "
+                    "episodes that are already stored are kept. Call `reset()` to "
+                    "collect a new episode."
+                )
+                raise
             self._episode_id += 1
-        self._buffer = None
 
     def _save_to_disk(
         self, path: str | os.PathLike, dataset_metadata: Dict[str, Any] = {}
@@ -376,6 +389,21 @@ class DataCollector(gym.Wrapper):
         super().close()
         self._buffer = None
         shutil.rmtree(self._tmp_dir.name)
+
+
+def _copy_containers(info: Any) -> Any:
+    """Copy nested dictionaries and tuples, but not the values in them.
+
+    The environment can reuse the same dictionary for the info of the next step.
+    """
+    if isinstance(info, dict):
+        result = copy.copy(info)
+        for key, value in info.items():
+            result[key] = _copy_containers(value)
+        return result
+    if type(info) is tuple:
+        return tuple(_copy_containers(value) for value in info)
+    return info
 
 
 def _check_infos_same_shape(info_1: dict, info_2: dict):

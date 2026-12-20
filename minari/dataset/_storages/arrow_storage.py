@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import pathlib
+import shutil
 from itertools import zip_longest
 from typing import Any, Dict, Iterable, Optional, Sequence
 
@@ -162,24 +163,33 @@ class ArrowStorage(MinariStorage):
                 episode_batch["infos"] = infos
             episode_batch = pa.RecordBatch.from_pydict(episode_batch)
 
-            total_steps += len(rewards)
-            ds.write_dataset(
-                episode_batch,
-                self.data_path,
-                format=self.FORMAT,
-                partitioning=["episode_id"],
-                existing_data_behavior="overwrite_or_ignore",
-                # Without this, threaded writes can store the chunks of a long
-                # episode out of order.
-                preserve_order=True,
-            )
+            episode_path = self.data_path.joinpath(str(episode_id))
+            is_new_episode = not episode_path.exists()
+            try:
+                ds.write_dataset(
+                    episode_batch,
+                    self.data_path,
+                    format=self.FORMAT,
+                    partitioning=["episode_id"],
+                    existing_data_behavior="overwrite_or_ignore",
+                    # Without this, threaded writes can store the chunks of a long
+                    # episode out of order.
+                    preserve_order=True,
+                )
 
-            episode_metadata: dict = {"id": episode_id, "total_steps": len(rewards)}
-            if episode_data.seed is not None:
-                episode_metadata["seed"] = episode_data.seed
-            if episode_data.options is not None:
-                episode_metadata["options"] = episode_data.options
-            self.update_episode_metadata([episode_metadata], [episode_id])
+                episode_metadata: dict = {"id": episode_id, "total_steps": len(rewards)}
+                if episode_data.seed is not None:
+                    episode_metadata["seed"] = episode_data.seed
+                if episode_data.options is not None:
+                    episode_metadata["options"] = episode_data.options
+                self.update_episode_metadata([episode_metadata], [episode_id])
+            except Exception:
+                # Files of a partial episode would mix with the next episode that
+                # has the same id.
+                if is_new_episode:
+                    shutil.rmtree(episode_path, ignore_errors=True)
+                raise
+            total_steps += len(rewards)
 
         self.update_metadata(
             {
@@ -314,6 +324,12 @@ def _encode_info(info: dict) -> Optional[pa.StructArray]:
         ):
             if isinstance(values, Sequence):
                 values = np.stack(values)
+            if values.ndim == 1:
+                # One scalar per step, such as infos read back from a storage.
+                array = pa.array(values)
+                arrays.append(array)
+                fields.append(pa.field(key, array.type))
+                continue
 
             data_enc = ",".join(str(n) for n in values.shape[1:])
             values = values.reshape(len(values), -1)
@@ -340,7 +356,17 @@ def _encode_info(info: dict) -> Optional[pa.StructArray]:
             ):
                 array = pa.array(numeric_values)
             else:
-                array = pa.array(list(values))
+                values = list(values)
+                is_bool = [isinstance(value, (bool, np.bool_)) for value in values]
+                if (
+                    any(is_bool)
+                    and not all(is_bool)
+                    and numeric_values is not None
+                    and numeric_values.dtype.kind in "iuf"
+                ):
+                    # Arrow rejects booleans mixed with other numbers.
+                    values = [int(v) if b else v for v, b in zip(values, is_bool)]
+                array = pa.array(values)
             arrays.append(array)
             fields.append(pa.field(key, array.type))
 
@@ -358,7 +384,8 @@ def _decode_info(values: pa.Array):
             value = np.stack(values.field(i).to_numpy(zero_copy_only=False))
             if field.metadata is not None and b"shape" in field.metadata:
                 data_shape = field.metadata[b"shape"].split(b",")
-                data_shape = tuple(int(d) for d in data_shape)
+                # Older versions stored an empty shape for scalars.
+                data_shape = tuple(int(d) for d in data_shape if d)
                 value = value.reshape(len(value), *data_shape)
             nested_dict[field.name] = value
     return nested_dict

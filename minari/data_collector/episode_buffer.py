@@ -30,10 +30,11 @@ class EpisodeBuffer:
         Keys for numeric scalars or arrays can appear or disappear in the info
         dictionary and its nested dictionaries. Missing values are filled with
         ``NaN``, and a key whose value is ``None`` counts as missing. Arrays must
-        keep the same shape at every step. Use a ``StepDataCallback`` to convert
-        lists to NumPy arrays and to keep dictionary keys inside tuples consistent.
+        keep the same shape at every step. Lists are rejected. Use a
+        ``StepDataCallback`` to convert them to NumPy arrays and to keep dictionary
+        keys inside tuples consistent.
 
-        If the info is rejected, the data already in the buffer is not changed. The
+        If the step is rejected, the data already in the buffer is not changed. The
         rejected step is lost, so do not add later steps of the same episode.
 
         Args:
@@ -46,8 +47,9 @@ class EpisodeBuffer:
             EpisodeBuffer: episode buffer with appended data
 
         Raises:
-            ValueError: If a missing info can't be filled, or if the structure or the
-                shape of an info changes.
+            ValueError: If the structure of the observation or the action changes, if
+                a missing info can't be filled, if an info contains a list, or if an
+                info changes structure, shape, or between numeric and non-numeric.
         """
         try:
             import jax.tree_util as jtu
@@ -63,33 +65,47 @@ class EpisodeBuffer:
             else:
                 return [buffer, data]
 
-        # Check the info before appending anything, so that an error does not leave
-        # the buffer with more observations than rewards.
+        def _match(data, buffer):
+            # Pair every value with its buffer. Raise an error if they don't match.
+            leaves, structure = jtu.tree_flatten(data)
+            return structure, leaves, structure.flatten_up_to(buffer)
+
+        def _append_all(structure, leaves, buffers):
+            return structure.unflatten(map(_append, leaves, buffers))
+
+        # Check the whole step before appending anything, so that an error does not
+        # leave the buffer with more observations than actions or rewards.
+        matched_infos = matched_observations = matched_actions = None
         info, buffered_infos = step_data["info"], self.infos
-        if buffered_infos is not None:
+        if buffered_infos is None:
+            # There is no previous info, but the values must still be supported.
+            _check_same_structure(info, info, has_series=False)
+        else:
             if not _have_same_keys(info, buffered_infos):
                 info, buffered_infos = self._pad_missing_infos(
                     info, buffered_infos, store_none
                 )
             _check_same_structure(info, buffered_infos, has_series=len(self) > 0)
-            info_leaves, info_structure = jtu.tree_flatten(info)
-            info_buffers = info_structure.flatten_up_to(buffered_infos)
-
-        observations = step_data["observation"]
+            matched_infos = _match(info, buffered_infos)
         if self.observations is not None:
-            observations = jtu.tree_map(
-                _append, step_data["observation"], self.observations
-            )
+            matched_observations = _match(step_data["observation"], self.observations)
+        if self.actions is not None:
+            matched_actions = _match(step_data["action"], self.actions)
 
-        if self.actions is None:
+        if matched_observations is None:
+            observations = step_data["observation"]
+        else:
+            observations = _append_all(*matched_observations)
+
+        if matched_actions is None:
             actions = jtu.tree_map(lambda x: [x], step_data["action"])
         else:
-            actions = jtu.tree_map(_append, step_data["action"], self.actions)
+            actions = _append_all(*matched_actions)
 
-        if buffered_infos is None:
+        if matched_infos is None:
             infos = jtu.tree_map(lambda x: [x], info)
         else:
-            infos = info_structure.unflatten(map(_append, info_leaves, info_buffers))
+            infos = _append_all(*matched_infos)
 
         self.rewards.append(step_data["reward"])
         self.terminations.append(step_data["terminated"])
@@ -126,12 +142,9 @@ class EpisodeBuffer:
         def is_list(x):
             return isinstance(x, list)
 
-        def is_series(x):
-            # JAX buffers a list from the environment as a list of series.
-            # Only the inner lists count timesteps. Check one entry, not all.
-            return is_list(x) and bool(x) and jtu.all_leaves(x[:1])
-
         # Until the first step is added, the buffer holds the reset info as it is.
+        # After that, every list in it is a series with one entry per stored info,
+        # because infos that contain lists are rejected.
         has_series = len(self.rewards) > 0
         none_at_reset = set()
         if store_none and not has_series:
@@ -143,7 +156,7 @@ class EpisodeBuffer:
             if key not in info:
                 info[key] = jtu.tree_map(
                     lambda value: _missing_like(
-                        value[-1] if has_series and is_series(value) else value,
+                        value[-1] if has_series and is_list(value) else value,
                         key_path,
                     ),
                     buffer[key],
@@ -160,11 +173,8 @@ class EpisodeBuffer:
                 if has_series:
                     # One info is stored for each observation, unless the infos
                     # that are already buffered show a different length.
-                    leaves = jtu.tree_leaves(self.infos, is_leaf=is_series)
-                    num_entries = next(
-                        (len(leaf) for leaf in leaves if is_series(leaf)),
-                        len(self.rewards) + 1,
-                    )
+                    series = jtu.tree_leaves(self.infos, is_leaf=is_list)
+                    num_entries = len(series[0]) if series else len(self.rewards) + 1
                     missing = jtu.tree_map(lambda value: [value] * num_entries, missing)
                 buffer[key] = missing
             else:
@@ -198,12 +208,21 @@ def _have_same_keys(info: Any, buffer: Any) -> bool:
 def _check_same_structure(
     info: Any, buffer: Any, has_series: bool, path: str = ""
 ) -> None:
-    """Check that every value has the same structure and shape as the buffered one.
+    """Check that every value is compatible with the buffered one.
+
+    The structure and the shape must be the same, a value can't change between
+    numeric and non-numeric, and lists are not supported.
 
     If ``has_series`` is False, the buffer holds the reset info as it is. Otherwise,
     it holds a list with one entry per stored info in place of every value.
     """
-    if isinstance(info, (dict, list, tuple)):
+    if isinstance(info, list):
+        raise ValueError(
+            f"The info key '{path}' has a value of type list. Minari does not support "
+            "lists in infos. Use a StepDataCallback to convert the list to a NumPy "
+            "array."
+        )
+    elif isinstance(info, (dict, tuple)):
         same_structure = type(info) is type(buffer) and len(info) == len(buffer)
         if same_structure and isinstance(info, dict):
             same_structure = info.keys() == buffer.keys()
@@ -214,7 +233,7 @@ def _check_same_structure(
                 _check_same_structure(info[key], buffer[key], has_series, key_path)
             return
     elif info is None:
-        # Padding removes None from dictionaries, but not from tuples and lists.
+        # Padding removes None from dictionaries, but not from tuples.
         same_structure = buffer is None
     else:
         same_structure = not has_series or (isinstance(buffer, list) and bool(buffer))
@@ -231,22 +250,38 @@ def _check_same_structure(
                     "shape at every step. Use a StepDataCallback to give the values "
                     "a fixed shape."
                 )
+            # Only the reset info can have None here: see `_pad_missing_infos`.
+            if previous is not None and _is_numeric(info) != _is_numeric(previous):
+                raise ValueError(
+                    f"The info key '{path}' has a value of type "
+                    f"{type(info).__name__}, but its previous value has type "
+                    f"{type(previous).__name__}. Infos can't change between numeric "
+                    "and non-numeric values. Use a StepDataCallback to give the values "
+                    "a fixed type."
+                )
 
     if not same_structure:
         raise ValueError(
             f"The info key '{path}' has a value of type {type(info).__name__} that "
             "does not have the same structure as its previous value. Infos can't "
-            "change between single values, lists, tuples and dictionaries, and lists "
-            "and tuples must keep the same length and the same nested keys. Use a "
-            "StepDataCallback to give the values a fixed structure."
+            "change between single values, tuples and dictionaries, and tuples must "
+            "keep the same length and the same nested keys. Use a StepDataCallback to "
+            "give the values a fixed structure."
         )
+
+
+def _is_numeric(value: Any) -> bool:
+    """Check if a value is a boolean, a number, or an array of them."""
+    if isinstance(value, (bool, int, float, complex)):
+        return True
+    return np.asarray(value).dtype.kind in "biufc"
 
 
 def _is_non_numeric_scalar(value: Any) -> bool:
     """Check if a value is a scalar, such as a string, that NaN can't replace."""
     if isinstance(value, (dict, list, tuple, np.ndarray)):
         return False
-    return np.asarray(value).dtype.kind not in "biufc"
+    return not _is_numeric(value)
 
 
 def _missing_like(value: Any, key_path: str) -> Any:

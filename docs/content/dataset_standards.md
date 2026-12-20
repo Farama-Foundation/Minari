@@ -110,10 +110,10 @@ With `DataCollector(env, record_infos=True)`, the environment must return an inf
 
 Minari stores one entry per observation and fills missing values with `NaN`. Floating-point values keep their dtype. In an episode where they need padding, integers and booleans become `float64`, so integers above 2^53 (such as nanosecond timestamps or large IDs) can lose precision. A key whose value is `None` counts as missing. A key that never appears in an episode is absent from that episode's `infos`. Arrow and Parquet also leave out a nested dictionary that has no values during the whole episode.
 
-Values that are not numeric, such as strings, must be present at every step, and arrays must keep the same shape at every step. A key also can't change between a single value, a list, a tuple and a dictionary. Otherwise, `step` raises an error that names the key. There is one exception: in Arrow and Parquet datasets, a string can be `None` at reset, and Minari stores that `None`.
+Values that are not numeric, such as strings, must be present at every step, and arrays must keep the same shape at every step. A key also can't change between a single value, a tuple and a dictionary, or between numeric and non-numeric values. Lists are not supported, even if the key is present at every step. Otherwise, `step` raises an error that names the key. There is one exception: in Arrow and Parquet datasets, a string can be `None` at reset if every later step provides it, and Minari stores that `None`.
 
-If `step` raises such an error, call `reset` before you continue: the rejected step is not recorded, and `step` raises `gymnasium.error.ResetNeeded` until then. Minari keeps the steps recorded before the error as a truncated episode.
+If `step` raises such an error, or if a `StepDataCallback` fails, call `reset` before you continue: the rejected step is not recorded, and `step` raises `gymnasium.error.ResetNeeded` until then. Minari keeps the steps recorded before the error as a truncated episode. If Minari can't write an episode to disk, it raises an error and discards that episode, but it keeps the episodes that are already stored.
 
-Use a `StepDataCallback` to convert lists to NumPy arrays, even if the key is present at every step: Minari does not store a list as one value per step. You can also use this callback to keep dictionary keys inside tuples consistent or to choose a different fill value.
+Use a `StepDataCallback` to convert lists to NumPy arrays. You can also use this callback to keep dictionary keys inside tuples consistent or to choose a different fill value.
 
 Other optional attributes of the episode, such as reset `seed` and `options`, can be found in the episode metadata using `MinariStorage.get_episode_metadata`.

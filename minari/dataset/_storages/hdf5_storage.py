@@ -165,35 +165,17 @@ class HDF5Storage(MinariStorage):
                 assert (
                     episode_id <= total_episodes
                 ), "Invalid episode id; ids must be sequential."
-                episode_group = _get_from_h5py(file, f"episode_{episode_id}")
-                episode_group.attrs["id"] = episode_id
-                if eps_buff.seed is not None:
-                    assert "seed" not in episode_group.attrs.keys()
-                    episode_group.attrs["seed"] = eps_buff.seed
-                if eps_buff.options is not None:
-                    assert "options" not in episode_group.attrs.keys()
-                    flatten_option = flatten_dict(eps_buff.options, "options")
-                    episode_group.attrs.update(flatten_option)
-
-                episode_steps = len(eps_buff.rewards)
-                episode_group.attrs["total_steps"] = episode_steps
-                additional_steps += episode_steps
-
-                dict_buffer = {
-                    "observations": eps_buff.observations,
-                    "actions": eps_buff.actions,
-                    "rewards": eps_buff.rewards,
-                    "terminations": eps_buff.terminations,
-                    "truncations": eps_buff.truncations,
-                    "infos": eps_buff.infos,
-                }
-                spaces_map = None
-                if self._jpeg_encoding:
-                    spaces_map = {
-                        "observations": self.observation_space,
-                        "actions": self._action_space,
-                    }
-                _add_episode_to_group(dict_buffer, episode_group, spaces=spaces_map)
+                episode_name = f"episode_{episode_id}"
+                is_new_episode = episode_name not in file
+                try:
+                    self._write_episode(file, episode_name, episode_id, eps_buff)
+                except Exception:
+                    # A partial episode would be counted, and it would block the next
+                    # episode with the same id.
+                    if is_new_episode and episode_name in file:
+                        del file[episode_name]
+                    raise
+                additional_steps += len(eps_buff.rewards)
 
             total_episodes = len(file.keys())
 
@@ -205,6 +187,42 @@ class HDF5Storage(MinariStorage):
                 "dataset_size": self.get_size(),
             }
         )
+
+    def _write_episode(
+        self,
+        file: h5py.File,
+        episode_name: str,
+        episode_id: int,
+        eps_buff: EpisodeBuffer,
+    ):
+        episode_group = _get_from_h5py(file, episode_name)
+        episode_group.attrs["id"] = episode_id
+        if eps_buff.seed is not None:
+            assert "seed" not in episode_group.attrs.keys()
+            episode_group.attrs["seed"] = eps_buff.seed
+        if eps_buff.options is not None:
+            assert "options" not in episode_group.attrs.keys()
+            flatten_option = flatten_dict(eps_buff.options, "options")
+            episode_group.attrs.update(flatten_option)
+
+        episode_steps = len(eps_buff.rewards)
+        episode_group.attrs["total_steps"] = episode_steps
+
+        dict_buffer = {
+            "observations": eps_buff.observations,
+            "actions": eps_buff.actions,
+            "rewards": eps_buff.rewards,
+            "terminations": eps_buff.terminations,
+            "truncations": eps_buff.truncations,
+            "infos": eps_buff.infos,
+        }
+        spaces_map = None
+        if self._jpeg_encoding:
+            spaces_map = {
+                "observations": self.observation_space,
+                "actions": self._action_space,
+            }
+        _add_episode_to_group(dict_buffer, episode_group, spaces=spaces_map)
 
 
 def _get_from_h5py(group: h5py.Group, name: str) -> h5py.Group:

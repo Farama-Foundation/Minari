@@ -7,7 +7,13 @@ import gymnasium as gym
 import numpy as np
 import pytest
 
-from minari import DataCollector, MinariDataset, StepData
+from minari import (
+    DataCollector,
+    MinariDataset,
+    StepData,
+    StepDataCallback,
+    combine_datasets,
+)
 from minari.data_collector import EpisodeBuffer
 from minari.dataset._storages import get_storage_keys
 
@@ -268,6 +274,9 @@ def test_unpadded_integers_are_not_rounded(data_format):
         ),
         ([{"x": 1.0}, {"x": 2.0}, {"x": np.ones(1)}], r"'x' has shape \(1,\)"),
         ([{"x": 1.0}, {"x": 2.0}, {"x": {"y": 3.0}}], "'x' has a value of type dict"),
+        ([{"x": 1.0}, {"x": 2.0}, {"x": "a"}], "'x' has a value of type str"),
+        ([{"x": "a"}, {"x": "b"}, {"x": 1.0}], "'x' has a value of type float"),
+        ([{"x": 1.0}, {"x": 2.0}, {"x": [3.0]}], "'x' has a value of type list"),
     ],
 )
 def test_rejected_info_keeps_collected_data(data_format, bad_infos, error):
@@ -285,6 +294,10 @@ def test_rejected_info_keeps_collected_data(data_format, bad_infos, error):
         dataset = collector.create_dataset("rejected-info/test-v0")
 
     assert dataset.total_episodes == 2
+    assert [bool(ep.truncations[-1]) for ep in dataset.iterate_episodes()] == [
+        False,
+        True,
+    ]
     for episode in dataset.iterate_episodes():
         assert len(episode.observations) == 2
         assert len(episode.rewards) == 1
@@ -360,30 +373,22 @@ def test_pad_infos_rejects_non_numeric_values(value, value_type):
     [
         ({"pair": [1.0, 2.0]}, [{}]),
         ({}, [{"pair": [1.0, 2.0]}]),
-        ({"pair": [1.0, 2.0]}, [{"pair": [3.0, 4.0]}, {}]),
-        ({"pair": []}, [{"pair": []}, {}]),
-        ({"pair": [(1, 2)]}, [{"pair": [(3, 4)]}, {}]),
         ({}, [{}, {"pair": {"values": [1.0, 2.0]}}]),
+        # Lists are also rejected if they are present at every step.
+        ({"pair": [1.0, 2.0]}, [{"pair": [3.0, 4.0]}]),
+        ({"pair": []}, [{"pair": []}]),
+        ({"pair": [(1, 2)]}, [{"pair": [(3, 4)]}]),
+        ({"pair": ([1.0],)}, [{"pair": ([2.0],)}]),
+        ({"pair": [1.0, 2.0]}, [{"pair": 3.0}]),
+        (None, [{"pair": [1.0, 2.0]}]),
     ],
 )
-def test_pad_infos_rejects_list_values(reset_info, step_infos):
+def test_infos_reject_list_values(reset_info, step_infos):
     buffer = EpisodeBuffer(observations=np.zeros(1, dtype=np.float32), infos=reset_info)
     for info in step_infos[:-1]:
         buffer = buffer.add_step_data(_step_data(info))
-    with pytest.raises(ValueError, match="'pair'.*StepDataCallback"):
+    with pytest.raises(ValueError, match="'pair.*StepDataCallback"):
         buffer.add_step_data(_step_data(step_infos[-1]))
-
-
-@pytest.mark.parametrize("values", [[], [1, 2], [1, 2, 3, 4]])
-def test_late_info_counts_timesteps_not_list_items(values):
-    """A list that is always present must not set the padding length."""
-    info = {"sensors": values}
-    buffer = EpisodeBuffer(observations=np.zeros(1, dtype=np.float32), infos=info)
-    for _ in range(2):
-        buffer = buffer.add_step_data(_step_data(info))
-    buffer = buffer.add_step_data(_step_data({**info, "success": True}))
-    assert buffer.infos is not None
-    np.testing.assert_equal(buffer.infos["success"], [NAN, NAN, NAN, True])
 
 
 def test_collect_after_rejected_info():
@@ -443,9 +448,6 @@ def test_nested_infos_without_values(data_format, contacts):
 @pytest.mark.parametrize(
     "before, after, key",
     [
-        ([1.0, 2.0], 3.0, "x"),
-        ([], 3.0, "x"),
-        ([1.0, 2.0], [1.0], "x"),
         ((1.0, 2.0), 3.0, "x"),
         ((1.0, 2.0), (1.0,), "x"),
         (({"a": 1.0},), ({"b": 1.0},), "x/0"),
@@ -454,6 +456,9 @@ def test_nested_infos_without_values(data_format, contacts):
         (3.0, (1.0, 2.0), "x"),
         (3.0, [1.0, 2.0], "x"),
         ({"a": 1.0}, np.ones(2), "x"),
+        (3.0, "a", "x"),
+        (np.ones(2), np.array(["a", "b"]), "x"),
+        ((1.0, "a"), (1.0, 2.0), "x/1"),
     ],
 )
 def test_info_structure_change_is_rejected(infos_before, before, after, key):
@@ -465,7 +470,7 @@ def test_info_structure_change_is_rejected(infos_before, before, after, key):
     reset_info = copy.deepcopy(info)
     with pytest.raises(ValueError, match=f"'{key}(/0)?' has a value of type"):
         buffer.add_step_data(_step_data({"x": after, "late": 1.0}))
-    assert info == reset_info
+    np.testing.assert_equal(info, reset_info)
 
 
 @pytest.mark.parametrize("data_format", ["arrow", "parquet"])
@@ -504,3 +509,198 @@ def test_strings_at_every_step_next_to_padded_info(data_format):
     tasks = [t.decode() if isinstance(t, bytes) else t for t in stored["task"]]
     assert tasks == ["a", "b", "c"]
     np.testing.assert_array_equal(stored["late"], [NAN, NAN, 1.0])
+
+
+def test_shape_change_after_reset_is_rejected():
+    buffer = EpisodeBuffer(observations=np.zeros(1), infos={"x": np.ones(2)})
+    with pytest.raises(ValueError, match=r"'x' has shape \(3,\)"):
+        buffer.add_step_data(_step_data({"x": np.ones(3)}))
+
+
+@pytest.mark.parametrize(
+    "value, expected", [({"a": 1.0}, {"a": [NAN, 1.0]}), (True, [NAN, True])]
+)
+def test_none_at_reset_is_padded_for_dicts_and_booleans(value, expected):
+    buffer = EpisodeBuffer(observations=np.zeros(1), infos={"x": None})
+    buffer = buffer.add_step_data(_step_data({"x": value}))
+    np.testing.assert_equal(buffer.infos, {"x": expected})
+
+
+def test_missing_string_after_none_at_reset_names_the_type():
+    """The error is about the string, not about the list that buffers it."""
+    buffer = EpisodeBuffer(observations=np.zeros(1), infos={"x": None})
+    buffer = buffer.add_step_data(_step_data({"x": "a"}))
+    with pytest.raises(ValueError, match="'x'.*type str"):
+        buffer.add_step_data(_step_data({}))
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize(
+    "values", [[False, 0.5, 1.0], [0, True, 2], [np.bool_(True), np.float32(0.5), 2]]
+)
+def test_booleans_mixed_with_numbers(data_format, values):
+    env = ScriptedInfoEnv([{"x": value} for value in values])
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        _collect_episode(collector, 2)
+        dataset = collector.create_dataset("mixed-booleans/test-v0")
+    np.testing.assert_array_equal(dataset[0].infos["x"], np.array(values, float))
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize("values", [[1.0, None, 3.0], [True, False, True], "abc"])
+def test_scalar_infos_can_be_copied_between_datasets(data_format, values):
+    """Infos read back from a storage can be written again."""
+    infos = [{"x": value, "nested": {"x": value}} for value in values]
+    env = ScriptedInfoEnv(infos, infos)
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        _collect_episode(collector, 2)
+        dataset = collector.create_dataset("copied-infos/test-v0")
+        _collect_episode(collector, 2)
+        collector.add_to_dataset(dataset)
+    combined = combine_datasets([dataset, dataset], "copied-infos/combined-v0")
+
+    for copied, num_episodes in ((dataset, 2), (combined, 4)):
+        copied = MinariDataset(copied.storage.data_path)
+        assert copied.total_episodes == num_episodes
+        for episode in copied.iterate_episodes():
+            np.testing.assert_equal(episode.infos, dataset[0].infos)
+            assert episode.infos["x"].shape == (3,)
+
+
+@pytest.mark.parametrize("shape", [b"", b"1"])
+def test_decode_scalar_infos_with_shape_metadata(shape):
+    """Files written by older versions have an empty shape for copied scalars."""
+    pa = pytest.importorskip("pyarrow")
+    from minari.dataset._storages.arrow_storage import _decode_info
+
+    array = pa.array([[1.0], [2.0]], type=pa.list_(pa.float64(), 1))
+    field = pa.field("x", array.type, metadata={"shape": shape})
+    infos = _decode_info(pa.StructArray.from_arrays([array], fields=[field]))
+    assert infos["x"].shape == ((2,) if shape == b"" else (2, 1))
+
+
+class DictActionEnv(ScriptedInfoEnv):
+    action_space = gym.spaces.Dict(a=gym.spaces.Discrete(2), b=gym.spaces.Discrete(2))
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_rejected_action_keeps_collected_data(data_format):
+    """The observation of a step with a bad action must not stay in the buffer."""
+    action = {"a": 0, "b": 1}
+    env = DictActionEnv([{"x": float(i)} for i in range(5)])
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        collector.reset()
+        collector.step(action)
+        collector.step(action)
+        with pytest.warns(UserWarning, match="Action"), pytest.raises(ValueError):
+            collector.step({"a": 0})
+        with pytest.raises(gym.error.ResetNeeded):
+            collector.step(action)
+        collector.reset()
+        dataset = collector.create_dataset("rejected-action/test-v0")
+
+    episode = dataset[0]
+    assert len(episode.observations) == 3
+    assert len(episode.rewards) == len(episode.actions["a"]) == 2
+    assert episode.truncations.tolist() == [False, True]
+    np.testing.assert_equal(episode.infos, {"x": np.array([0.0, 1.0, 2.0])})
+
+
+def test_rejected_observation_does_not_change_buffer():
+    """No key is appended if another key of the observation is missing."""
+    observation = {"a": np.zeros(1), "b": np.zeros(1)}
+    buffer = EpisodeBuffer(observations=observation, infos={})
+    buffer = buffer.add_step_data({**_step_data({}), "observation": observation})
+    with pytest.raises(ValueError):
+        buffer.add_step_data({**_step_data({}), "observation": {"a": np.zeros(1)}})
+    assert isinstance(buffer.observations, dict)
+    assert [len(values) for values in buffer.observations.values()] == [2, 2]
+    assert isinstance(buffer.actions, list)
+    assert len(buffer.actions) == len(buffer) == 1
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize("ends_episode", [True, False])
+@pytest.mark.parametrize("fail_in", ["infos", "options"])
+def test_collect_after_failed_write(data_format, ends_episode, fail_in):
+    """An episode that can't be written does not block the other episodes."""
+    good = [{"x": 0.0}, {"x": 1.0}]
+    # Neither object can be stored, but the buffer accepts both.
+    bad = [{"x": object()}] * 3 if fail_in == "infos" else [{"x": 0.0}] * 3
+    options = {"bad": object()} if fail_in == "options" else None
+    env = ScriptedInfoEnv(good, bad, good)
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        _collect_episode(collector, 1)
+        collector.reset(options=options)
+        collector.step(0)
+        with pytest.raises(Exception) as error:
+            collector.step(0) if ends_episode else collector.reset()
+        assert "discarded" in error.value.__notes__[0]
+        with pytest.raises(gym.error.ResetNeeded):
+            collector.step(0)
+        _collect_episode(collector, 1)
+        dataset = collector.create_dataset("failed-write/test-v0")
+
+    dataset = MinariDataset(dataset.storage.data_path)
+    assert dataset.total_episodes == 2
+    assert dataset.total_steps == 2
+    for episode in dataset.iterate_episodes():
+        np.testing.assert_equal(episode.infos, {"x": np.array([0.0, 1.0])})
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_failed_callback_requires_reset(data_format):
+    """A step that the callback can't process leaves a gap, as a rejected one."""
+
+    class FailingCallback(StepDataCallback):
+        def __call__(self, env, obs, info, *args, **kwargs):
+            if info["x"] == 2.0:
+                raise RuntimeError("callback failed")
+            return super().__call__(env, obs, info, *args, **kwargs)
+
+    env = ScriptedInfoEnv([{"x": float(i)} for i in range(5)])
+    with DataCollector(
+        env,
+        step_data_callback=FailingCallback,
+        record_infos=True,
+        data_format=data_format,
+    ) as collector:
+        _collect_episode(collector, 1)
+        with pytest.raises(RuntimeError, match="callback failed"):
+            collector.step(0)
+        with pytest.raises(gym.error.ResetNeeded):
+            collector.step(0)
+        dataset = collector.create_dataset("failed-callback/test-v0")
+
+    assert dataset[0].truncations.tolist() == [True]
+    np.testing.assert_equal(dataset[0].infos, {"x": np.array([0.0, 1.0])})
+
+
+@pytest.mark.parametrize("dict_type", [dict, OrderedDict])
+def test_env_can_reuse_its_info_dict(dict_type):
+    """Changing the info dictionary in place does not change the reset info."""
+
+    class ReusedInfoEnv(ScriptedInfoEnv):
+        def reset(self, **kwargs):
+            obs, _ = super().reset(**kwargs)
+            self.info = dict_type(x=0.0, nested=dict_type(x=0.0), pair=(dict(x=0.0),))
+            return obs, self.info
+
+        def step(self, action):
+            self.info["x"] += 1
+            self.info["nested"]["x"] += 1
+            self.info["pair"][0]["x"] += 1
+            self.info["late"] = self.info["x"]
+            return *super().step(action)[:4], self.info
+
+    env = ReusedInfoEnv([{}] * 3)
+    with DataCollector(env, record_infos=True, data_format="hdf5") as collector:
+        _collect_episode(collector, 2)
+        dataset = collector.create_dataset("reused-info/test-v0")
+
+    values = np.array([0.0, 1.0, 2.0])
+    infos = dataset[0].infos
+    np.testing.assert_array_equal(infos["x"], values)
+    np.testing.assert_array_equal(infos["nested"]["x"], values)
+    np.testing.assert_array_equal(infos["pair"]["_index_0"]["x"], values)
+    np.testing.assert_array_equal(infos["late"], [NAN, 1.0, 2.0])
