@@ -1210,6 +1210,18 @@
 </li>
 </ul>
 </li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../datasets/community/tradefloor/">Tradefloor</a><input class="toctree-checkbox" id="toctree-checkbox-186" name="toctree-checkbox-186" role="switch" type="checkbox"/><label for="toctree-checkbox-186"><div class="visually-hidden">Toggle navigation of Tradefloor</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../datasets/community/tradefloor/tradefloor/">Tradefloor</a><input class="toctree-checkbox" id="toctree-checkbox-187" name="toctree-checkbox-187" role="switch" type="checkbox"/><label for="toctree-checkbox-187"><div class="visually-hidden">Toggle navigation of Tradefloor</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
+<li class="toctree-l4 has-children"><a class="reference internal" href="../../datasets/community/tradefloor/tradefloor/portfolio/">Portfolio</a><input class="toctree-checkbox" id="toctree-checkbox-188" name="toctree-checkbox-188" role="switch" type="checkbox"/><label for="toctree-checkbox-188"><div class="visually-hidden">Toggle navigation of Portfolio</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
+<li class="toctree-l5"><a class="reference internal" href="../../datasets/community/tradefloor/tradefloor/portfolio/ppo-v0/">Ppo</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../../datasets/community/tradefloor/tradefloor/portfolio/random-v0/">Random</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../../datasets/community/tradefloor/tradefloor/portfolio/equal-weight-v0/">Equal-Weight</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
 </ul>
 </li>
 </ul>
@@ -1525,6 +1537,7 @@ minari<span class="w"> </span>list<span class="w"> </span><span class="nb">local
 └─────────────────────┴────────────────┴─────────────┴──────────────┴────────────────────┘
 </pre></div>
 </div>
+<p>The output dataset can use a different namespace from the inputs. For example, combining into <code class="docutils literal notranslate"><span class="pre">benchmarks/door/all-v0</span></code> creates the local <code class="docutils literal notranslate"><span class="pre">benchmarks</span></code> and <code class="docutils literal notranslate"><span class="pre">benchmarks/door</span></code> namespaces if they are missing.</p>
 <p><a class="reference internal" href="../../api/minari_functions/#minari.combine_datasets" title="minari.combine_datasets"><code class="xref py py-func docutils literal notranslate"><span class="pre">minari.combine_datasets()</span></code></a> also accepts datasets returned by <a class="reference internal" href="../../api/minari_dataset/minari_dataset/#minari.MinariDataset.filter_episodes" title="minari.MinariDataset.filter_episodes"><code class="xref py py-func docutils literal notranslate"><span class="pre">minari.MinariDataset.filter_episodes()</span></code></a> or <a class="reference internal" href="../../api/minari_functions/#minari.split_dataset" title="minari.split_dataset"><code class="xref py py-func docutils literal notranslate"><span class="pre">minari.split_dataset()</span></code></a>. In this case, only the selected episodes are copied. Episodes keep their order within each input dataset and receive consecutive IDs in the combined dataset. An empty input dataset contributes no episodes.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">minari</span>
 
