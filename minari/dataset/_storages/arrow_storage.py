@@ -157,8 +157,9 @@ class ArrowStorage(MinariStorage):
                 "terminations": np.pad(terminations, ((0, pad))),
                 "truncations": np.pad(truncations, ((0, pad))),
             }
-            if episode_data.infos:
-                episode_batch["infos"] = _encode_info(episode_data.infos)
+            infos = _encode_info(episode_data.infos) if episode_data.infos else None
+            if infos is not None:
+                episode_batch["infos"] = infos
             episode_batch = pa.RecordBatch.from_pydict(episode_batch)
 
             total_steps += len(rewards)
@@ -285,17 +286,26 @@ def _decode_space(space, values: pa.Array, jpeg_encoding: bool = True):
         return values.to_pylist()
 
 
-def _encode_info(info: dict):
+def _encode_info(info: dict) -> Optional[pa.StructArray]:
+    """Encode infos as a struct array, or return None if they contain no values.
+
+    Nested dictionaries without values are left out: they have no length, and
+    Parquet can't store a struct without fields.
+    """
     arrays, fields = [], []
 
     for key, values in info.items():
         if isinstance(values, dict):
             array = _encode_info(values)
+            if array is None:
+                continue
             arrays.append(array)
             fields.append(pa.field(key, array.type))
 
         elif isinstance(values, tuple):
             array = _encode_info({str(i): v for i, v in enumerate(values)})
+            if array is None:
+                continue
             arrays.append(array)
             fields.append(pa.field(key, array.type))
 
@@ -334,6 +344,8 @@ def _encode_info(info: dict):
             arrays.append(array)
             fields.append(pa.field(key, array.type))
 
+    if not arrays:
+        return None
     return pa.StructArray.from_arrays(arrays, fields=fields)
 
 

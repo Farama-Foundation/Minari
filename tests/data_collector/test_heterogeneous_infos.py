@@ -1,5 +1,6 @@
 """Infos whose keys change between steps are stored padded with NaN."""
 
+import copy
 from collections import OrderedDict, defaultdict
 
 import gymnasium as gym
@@ -265,7 +266,8 @@ def test_unpadded_integers_are_not_rounded(data_format):
             [{"c": {"f": np.ones(2)}}, {"c": {}}, {"c": {"f": np.ones(3)}}],
             r"'c/f' has shape \(3,\)",
         ),
-        ([{"x": 1.0}, {"x": 2.0}, {"x": np.ones(2)}], r"'x' has shape \(2,\)"),
+        ([{"x": 1.0}, {"x": 2.0}, {"x": np.ones(1)}], r"'x' has shape \(1,\)"),
+        ([{"x": 1.0}, {"x": 2.0}, {"x": {"y": 3.0}}], "'x' has a value of type dict"),
     ],
 )
 def test_rejected_info_keeps_collected_data(data_format, bad_infos, error):
@@ -275,6 +277,9 @@ def test_rejected_info_keeps_collected_data(data_format, bad_infos, error):
         _collect_episode(collector, 1)
         _collect_episode(collector, 1)
         with pytest.raises(ValueError, match=error):
+            collector.step(0)
+        # Going on would join two states that do not follow each other.
+        with pytest.raises(gym.error.ResetNeeded, match="reset"):
             collector.step(0)
         collector.reset()
         dataset = collector.create_dataset("rejected-info/test-v0")
@@ -379,3 +384,123 @@ def test_late_info_counts_timesteps_not_list_items(values):
     buffer = buffer.add_step_data(_step_data({**info, "success": True}))
     assert buffer.infos is not None
     np.testing.assert_equal(buffer.infos["success"], [NAN, NAN, NAN, True])
+
+
+def test_collect_after_rejected_info():
+    """Collection goes on normally after the reset that follows a rejected info."""
+    good = [{"x": 0.0}, {"x": 1.0}, {"x": 2.0}]
+    env = ScriptedInfoEnv([{"x": 0.0}, {"x": "a", "y": "b"}], good)
+    with DataCollector(env, record_infos=True) as collector:
+        with pytest.raises(ValueError, match="'y'"):
+            _collect_episode(collector, 1)
+        _collect_episode(collector, 2)
+        dataset = collector.create_dataset("after-rejected-info/test-v0")
+
+    assert dataset.total_episodes == 1
+    np.testing.assert_equal(dataset[0].infos, {"x": np.array([0.0, 1.0, 2.0])})
+
+
+def test_rejected_info_does_not_change_buffer():
+    """A valid new key is not added if another key of the same info is rejected."""
+    buffer = EpisodeBuffer(observations=np.zeros(1), infos={"x": 0.0})
+    buffer = buffer.add_step_data(_step_data({"x": 1.0}))
+    with pytest.raises(ValueError, match="'bad'"):
+        buffer.add_step_data(_step_data({"x": 2.0, "ok": 1.0, "bad": "s"}))
+    np.testing.assert_equal(buffer.infos, {"x": [0.0, 1.0]})
+    assert buffer.observations is not None
+    assert len(buffer.observations) == 2
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize(
+    "contacts",
+    [
+        [{}, {}, {}],
+        [{"force": None}, {"force": None}, {"force": None}],
+        [{}, None, {"left": {}}],
+        [({},), ({},), ({},)],
+    ],
+)
+def test_nested_infos_without_values(data_format, contacts):
+    """A nested dictionary can stay empty for a whole episode."""
+    empty = [{"x": 1.0, "contact": contact} for contact in contacts]
+    only_empty = [{"contact": contact} for contact in contacts]
+    full = [{"x": 1.0, "contact": {"force": 2.0}}] * 3
+    env = ScriptedInfoEnv(empty, only_empty, full)
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        for _ in range(3):
+            _collect_episode(collector, 2)
+        dataset = collector.create_dataset("empty-nested-infos/test-v0")
+
+    np.testing.assert_array_equal(dataset[0].infos["x"], np.ones(3))
+    assert "x" not in dataset[1].infos
+    np.testing.assert_equal(
+        dataset[2].infos, {"x": np.ones(3), "contact": {"force": np.full(3, 2.0)}}
+    )
+
+
+@pytest.mark.parametrize("infos_before", [0, 1])
+@pytest.mark.parametrize(
+    "before, after, key",
+    [
+        ([1.0, 2.0], 3.0, "x"),
+        ([], 3.0, "x"),
+        ([1.0, 2.0], [1.0], "x"),
+        ((1.0, 2.0), 3.0, "x"),
+        ((1.0, 2.0), (1.0,), "x"),
+        (({"a": 1.0},), ({"b": 1.0},), "x/0"),
+        ({"a": 1.0}, 3.0, "x"),
+        (3.0, {"a": 1.0}, "x"),
+        (3.0, (1.0, 2.0), "x"),
+        (3.0, [1.0, 2.0], "x"),
+        ({"a": 1.0}, np.ones(2), "x"),
+    ],
+)
+def test_info_structure_change_is_rejected(infos_before, before, after, key):
+    """The error names the key, and the info of the reset is not changed."""
+    info = {"x": before}
+    buffer = EpisodeBuffer(observations=np.zeros(1), infos=info)
+    for _ in range(infos_before):
+        buffer = buffer.add_step_data(_step_data({"x": before}))
+    reset_info = copy.deepcopy(info)
+    with pytest.raises(ValueError, match=f"'{key}(/0)?' has a value of type"):
+        buffer.add_step_data(_step_data({"x": after, "late": 1.0}))
+    assert info == reset_info
+
+
+@pytest.mark.parametrize("data_format", ["arrow", "parquet"])
+@pytest.mark.parametrize("values", [["a", "b"], [b"a", b"b"]])
+def test_none_at_reset_is_stored_for_strings(data_format, values):
+    infos = [{"error": value, "c": {"error": value}} for value in [None, *values]]
+    with DataCollector(
+        ScriptedInfoEnv(infos), record_infos=True, data_format=data_format
+    ) as collector:
+        _collect_episode(collector, 2)
+        dataset = collector.create_dataset("none-string/test-v0")
+
+    stored = dataset[0].infos
+    assert stored["error"].tolist() == [None, *values]
+    assert stored["c"]["error"].tolist() == [None, *values]
+
+
+def test_none_at_reset_is_rejected_for_strings_in_hdf5():
+    """HDF5 can't store None, so the step fails instead of the end of the episode."""
+    env = ScriptedInfoEnv([{"c": {"error": None}}, {"c": {"error": "a"}}])
+    with DataCollector(env, record_infos=True, data_format="hdf5") as collector:
+        with pytest.raises(ValueError, match="'c/error' is missing or None"):
+            _collect_episode(collector, 1)
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_strings_at_every_step_next_to_padded_info(data_format):
+    infos = [{"task": "a"}, {"task": "b"}, {"task": "c", "late": 1.0}]
+    with DataCollector(
+        ScriptedInfoEnv(infos), record_infos=True, data_format=data_format
+    ) as collector:
+        _collect_episode(collector, 2)
+        dataset = collector.create_dataset("string-infos/test-v0")
+
+    stored = dataset[0].infos
+    tasks = [t.decode() if isinstance(t, bytes) else t for t in stored["task"]]
+    assert tasks == ["a", "b", "c"]
+    np.testing.assert_array_equal(stored["late"], [NAN, NAN, 1.0])

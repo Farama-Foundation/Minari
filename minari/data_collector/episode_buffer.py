@@ -22,7 +22,9 @@ class EpisodeBuffer:
     truncations: list = field(default_factory=list)
     infos: Optional[dict] = None
 
-    def add_step_data(self, step_data: StepData) -> EpisodeBuffer:
+    def add_step_data(
+        self, step_data: StepData, *, store_none: bool = True
+    ) -> EpisodeBuffer:
         """Add step data dictionary to episode buffer.
 
         Keys for numeric scalars or arrays can appear or disappear in the info
@@ -31,13 +33,21 @@ class EpisodeBuffer:
         keep the same shape at every step. Use a ``StepDataCallback`` to convert
         lists to NumPy arrays and to keep dictionary keys inside tuples consistent.
 
-        If the info is rejected, the data already in the buffer is not changed.
+        If the info is rejected, the data already in the buffer is not changed. The
+        rejected step is lost, so do not add later steps of the same episode.
 
         Args:
             step_data (StepData): dictionary with data for a single step
+            store_none (bool): If True (default), a non-numeric scalar such as a
+                string can be ``None`` in the reset info, and ``None`` is stored. Set
+                to False for storage formats that can't store ``None``, such as HDF5.
 
         Returns:
             EpisodeBuffer: episode buffer with appended data
+
+        Raises:
+            ValueError: If a missing info can't be filled, or if the structure or the
+                shape of an info changes.
         """
         try:
             import jax.tree_util as jtu
@@ -58,10 +68,12 @@ class EpisodeBuffer:
         info, buffered_infos = step_data["info"], self.infos
         if buffered_infos is not None:
             if not _have_same_keys(info, buffered_infos):
-                info, buffered_infos = self._pad_missing_infos(info, buffered_infos)
+                info, buffered_infos = self._pad_missing_infos(
+                    info, buffered_infos, store_none
+                )
+            _check_same_structure(info, buffered_infos, has_series=len(self) > 0)
             info_leaves, info_structure = jtu.tree_flatten(info)
             info_buffers = info_structure.flatten_up_to(buffered_infos)
-            _check_same_shapes(info, info_leaves, info_buffers)
 
         observations = step_data["observation"]
         if self.observations is not None:
@@ -96,14 +108,15 @@ class EpisodeBuffer:
         )
 
     def _pad_missing_infos(
-        self, info: Any, buffer: Any, path: str = ""
+        self, info: Any, buffer: Any, store_none: bool, path: str = ""
     ) -> tuple[Any, Any]:
         """Give the info of a step and the buffered infos the same dictionary keys.
 
         A key that the step does not provide gets a ``NaN`` entry for this step,
         and a key that the buffer does not know yet gets a ``NaN`` entry for each
         info that is already stored. A key whose value is ``None`` counts as not
-        provided.
+        provided, except for a non-numeric scalar that is ``None`` at reset: if
+        ``store_none`` is True, the buffer keeps that ``None``.
         """
         if not (isinstance(info, dict) and isinstance(buffer, dict)):
             return info, buffer
@@ -120,6 +133,9 @@ class EpisodeBuffer:
 
         # Until the first step is added, the buffer holds the reset info as it is.
         has_series = len(self.rewards) > 0
+        none_at_reset = set()
+        if store_none and not has_series:
+            none_at_reset = {key for key, value in buffer.items() if value is None}
         info = {key: value for key, value in info.items() if value is not None}
         buffer = {key: value for key, value in buffer.items() if value is not None}
         for key in [*buffer, *(key for key in info if key not in buffer)]:
@@ -133,8 +149,14 @@ class EpisodeBuffer:
                     buffer[key],
                     is_leaf=is_list,
                 )
+            elif key in none_at_reset and _is_non_numeric_scalar(info[key]):
+                buffer[key] = None
             elif key not in buffer:
-                num_entries = 1
+                missing = jtu.tree_map(
+                    lambda value: _missing_like(value, key_path),
+                    info[key],
+                    is_leaf=is_list,
+                )
                 if has_series:
                     # One info is stored for each observation, unless the infos
                     # that are already buffered show a different length.
@@ -143,14 +165,11 @@ class EpisodeBuffer:
                         (len(leaf) for leaf in leaves if is_series(leaf)),
                         len(self.rewards) + 1,
                     )
-                buffer[key] = jtu.tree_map(
-                    lambda value: [_missing_like(value, key_path)] * num_entries,
-                    info[key],
-                    is_leaf=is_list,
-                )
+                    missing = jtu.tree_map(lambda value: [value] * num_entries, missing)
+                buffer[key] = missing
             else:
                 info[key], buffer[key] = self._pad_missing_infos(
-                    info[key], buffer[key], key_path
+                    info[key], buffer[key], store_none, key_path
                 )
 
         return info, buffer
@@ -176,25 +195,58 @@ def _have_same_keys(info: Any, buffer: Any) -> bool:
     )
 
 
-def _check_same_shapes(info: Any, leaves: list, buffers: list) -> None:
-    """Check that every value has the same shape as the last one in its buffer."""
-    for i, (value, buffer) in enumerate(zip(leaves, buffers)):
-        previous = buffer[-1] if isinstance(buffer, list) and buffer else buffer
-        shape = getattr(value, "shape", ())
-        previous_shape = getattr(previous, "shape", ())
-        if shape != previous_shape:
-            import jax.tree_util as jtu
+def _check_same_structure(
+    info: Any, buffer: Any, has_series: bool, path: str = ""
+) -> None:
+    """Check that every value has the same structure and shape as the buffered one.
 
-            path = jtu.tree_flatten_with_path(info)[0][i][0]
-            key_path = "/".join(
-                str(getattr(k, "key", getattr(k, "idx", k))) for k in path
-            )
-            raise ValueError(
-                f"The info key '{key_path}' has shape {tuple(shape)}, but its "
-                f"previous value has shape {tuple(previous_shape)}. Infos must keep "
-                "the same shape at every step. Use a StepDataCallback to give the "
-                "values a fixed shape."
-            )
+    If ``has_series`` is False, the buffer holds the reset info as it is. Otherwise,
+    it holds a list with one entry per stored info in place of every value.
+    """
+    if isinstance(info, (dict, list, tuple)):
+        same_structure = type(info) is type(buffer) and len(info) == len(buffer)
+        if same_structure and isinstance(info, dict):
+            same_structure = info.keys() == buffer.keys()
+        if same_structure:
+            keys = info if isinstance(info, dict) else range(len(info))
+            for key in keys:
+                key_path = f"{path}/{key}" if path else str(key)
+                _check_same_structure(info[key], buffer[key], has_series, key_path)
+            return
+    elif info is None:
+        # Padding removes None from dictionaries, but not from tuples and lists.
+        same_structure = buffer is None
+    else:
+        same_structure = not has_series or (isinstance(buffer, list) and bool(buffer))
+        previous = buffer[-1] if has_series and same_structure else buffer
+        # A list of lists, dictionaries or tuples is not a series of values.
+        same_structure &= not isinstance(previous, (dict, list, tuple))
+        if same_structure:
+            shape = tuple(getattr(info, "shape", ()))
+            previous_shape = tuple(getattr(previous, "shape", ()))
+            if shape != previous_shape:
+                raise ValueError(
+                    f"The info key '{path}' has shape {shape}, but its previous "
+                    f"value has shape {previous_shape}. Infos must keep the same "
+                    "shape at every step. Use a StepDataCallback to give the values "
+                    "a fixed shape."
+                )
+
+    if not same_structure:
+        raise ValueError(
+            f"The info key '{path}' has a value of type {type(info).__name__} that "
+            "does not have the same structure as its previous value. Infos can't "
+            "change between single values, lists, tuples and dictionaries, and lists "
+            "and tuples must keep the same length and the same nested keys. Use a "
+            "StepDataCallback to give the values a fixed structure."
+        )
+
+
+def _is_non_numeric_scalar(value: Any) -> bool:
+    """Check if a value is a scalar, such as a string, that NaN can't replace."""
+    if isinstance(value, (dict, list, tuple, np.ndarray)):
+        return False
+    return np.asarray(value).dtype.kind not in "biufc"
 
 
 def _missing_like(value: Any, key_path: str) -> Any:

@@ -109,6 +109,7 @@ class DataCollector(gym.Wrapper):
 
         self._record_infos = record_infos
         self._buffer: Optional[EpisodeBuffer] = None
+        self._reset_needed = False
         self._episode_id = 0
         self._reset_storage()
 
@@ -130,7 +131,20 @@ class DataCollector(gym.Wrapper):
     def step(
         self, action: ActType
     ) -> tuple[ObsType, SupportsFloat, bool, bool, dict[str, Any]]:
-        """Gymnasium step method."""
+        """Gymnasium step method.
+
+        If the data of a step can't be recorded, for example because the structure of
+        its info changes, this method raises an error. The episode then misses a
+        transition, so :meth:`reset` must be called before the next step. The steps
+        recorded before the error are kept as a truncated episode.
+        """
+        if self._reset_needed:
+            raise gym.error.ResetNeeded(
+                "The previous step was not recorded because its data was rejected. "
+                "Call `reset()` before the next `step()`, so that the episode does "
+                "not continue with a missing transition."
+            )
+
         obs, rew, terminated, truncated, info = self.env.step(action)
 
         step_data = self._step_data_callback(
@@ -157,7 +171,14 @@ class DataCollector(gym.Wrapper):
         assert self._buffer is not None
         if not self._record_infos:
             step_data["info"] = {}
-        self._buffer = self._buffer.add_step_data(step_data)
+        try:
+            self._buffer = self._buffer.add_step_data(
+                step_data, store_none=self._storage.FORMAT != "hdf5"
+            )
+        except Exception:
+            # The environment has already advanced, so the episode can't continue.
+            self._reset_needed = True
+            raise
 
         if step_data["terminated"] or step_data["truncated"]:
             self._storage.update_episodes([self._buffer])
@@ -213,6 +234,7 @@ class DataCollector(gym.Wrapper):
             observations=step_data["observation"],
             infos=step_data["info"] if self._record_infos else None,
         )
+        self._reset_needed = False
         return obs, info
 
     def add_to_dataset(self, dataset: MinariDataset):
