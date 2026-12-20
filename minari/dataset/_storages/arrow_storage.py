@@ -317,6 +317,7 @@ def _encode_info(info: dict):
         else:
             # Let NumPy find the common type of values padded with NaN. Arrow
             # rejects booleans mixed with NaN and reads large uint64 as negative.
+            # Without NaN, leave the values to Arrow: NumPy can round integers.
             try:
                 numeric_values = np.asarray(values)
             except ValueError:
@@ -325,6 +326,7 @@ def _encode_info(info: dict):
                 numeric_values is not None
                 and numeric_values.ndim == 1
                 and numeric_values.dtype.kind == "f"
+                and np.isnan(numeric_values).any()
             ):
                 array = pa.array(numeric_values)
             else:

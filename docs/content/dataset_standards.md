@@ -108,8 +108,10 @@ As mentioned in the `Supported Spaces` section, many different observation and a
 
 With `DataCollector(env, record_infos=True)`, the environment must return an info dictionary from `reset` and every `step`. Keys for numeric scalars or arrays can appear and disappear in this dictionary or its nested dictionaries. For example, `RecordEpisodeStatistics` adds the `episode` key only on the last step.
 
-Minari stores one entry per observation and fills missing values with `NaN`. Floating-point values keep their dtype. Integers and booleans become `float64` if they need padding. A key that never appears in an episode is absent from that episode's `infos`.
+Minari stores one entry per observation and fills missing values with `NaN`. Floating-point values keep their dtype. In an episode where they need padding, integers and booleans become `float64`, so integers above 2^53 (such as nanosecond timestamps or large IDs) can lose precision. A key whose value is `None` counts as missing. A key that never appears in an episode is absent from that episode's `infos`.
 
-If a key holds a list and is missing on some steps, use a `StepDataCallback` to convert the list to a NumPy array. You can also use this callback to keep dictionary keys inside tuples consistent or to choose a different fill value.
+Values that are not numeric, such as strings, must be present at every step, and arrays must keep the same shape at every step. Otherwise, `step` raises an error that names the key.
+
+Use a `StepDataCallback` to convert lists to NumPy arrays, even if the key is present at every step: Minari does not store a list as one value per step. You can also use this callback to keep dictionary keys inside tuples consistent or to choose a different fill value.
 
 Other optional attributes of the episode, such as reset `seed` and `options`, can be found in the episode metadata using `MinariStorage.get_episode_metadata`.

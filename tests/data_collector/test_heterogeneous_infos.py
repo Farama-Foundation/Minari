@@ -217,6 +217,103 @@ def test_padding_does_not_change_returned_infos():
     assert info.keys() == {"x_position", "x_velocity", "contact", "is_success"}
 
 
+class ScriptedInfoEnv(gym.Env):
+    """Return the given infos, one list of infos per episode."""
+
+    observation_space = gym.spaces.Box(-1, 1, shape=(1,), dtype=np.float32)
+    action_space = gym.spaces.Discrete(2)
+
+    def __init__(self, *episodes):
+        self.episodes = iter(episodes)
+
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
+        self.infos = list(next(self.episodes, [{}]))
+        return np.zeros(1, dtype=np.float32), self.infos.pop(0)
+
+    def step(self, action):
+        info = self.infos.pop(0)
+        return np.zeros(1, dtype=np.float32), 1.0, not self.infos, False, info
+
+
+def _collect_episode(collector, num_steps):
+    collector.reset()
+    for _ in range(num_steps):
+        collector.step(0)
+
+
+@pytest.mark.parametrize("data_format", ["arrow", "parquet"])
+def test_unpadded_integers_are_not_rounded(data_format):
+    """Integers of mixed types stay exact if the key is present at every step."""
+    values = [0, np.uint64(2**60 + 1), np.uint64(2**60 + 3)]
+    env = ScriptedInfoEnv([{"id": value} for value in values])
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        _collect_episode(collector, 2)
+        dataset = collector.create_dataset("unpadded-integers/test-v0")
+
+    stored = dataset[0].infos["id"]
+    assert stored.dtype == np.int64
+    assert stored.tolist() == [int(value) for value in values]
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize(
+    "bad_infos, error",
+    [
+        ([{"x": 1.0}, {"x": 2.0}, {"x": 3.0, "reason": "fell"}], "'reason'"),
+        (
+            [{"c": {"f": np.ones(2)}}, {"c": {}}, {"c": {"f": np.ones(3)}}],
+            r"'c/f' has shape \(3,\)",
+        ),
+        ([{"x": 1.0}, {"x": 2.0}, {"x": np.ones(2)}], r"'x' has shape \(2,\)"),
+    ],
+)
+def test_rejected_info_keeps_collected_data(data_format, bad_infos, error):
+    """A rejected info leaves the earlier steps and episodes ready to be saved."""
+    env = ScriptedInfoEnv([{"x": 0.0}, {"x": 1.0}], bad_infos)
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        _collect_episode(collector, 1)
+        _collect_episode(collector, 1)
+        with pytest.raises(ValueError, match=error):
+            collector.step(0)
+        collector.reset()
+        dataset = collector.create_dataset("rejected-info/test-v0")
+
+    assert dataset.total_episodes == 2
+    for episode in dataset.iterate_episodes():
+        assert len(episode.observations) == 2
+        assert len(episode.rewards) == 1
+        for values in episode.infos.values():
+            values = values["f"] if isinstance(values, dict) else values
+            assert len(values) == 2
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize(
+    "values",
+    [
+        [None, 1.0, 2.0, 3.0],
+        [None, None, 1.0, None],
+        [1.0, None, None, 2.0],
+        [None, np.ones(5), None, np.ones(5)],
+    ],
+)
+def test_none_counts_as_missing(data_format, values):
+    """`None` is filled with NaN and does not change the padding of other keys."""
+    infos = [{"g": value, "never": None} for value in values]
+    infos[-1]["late"] = True
+    env = ScriptedInfoEnv(infos)
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        _collect_episode(collector, 3)
+        dataset = collector.create_dataset("none-infos/test-v0")
+
+    shape = np.shape(values[-1] if values[-1] is not None else values[-2])
+    expected = np.stack([np.full(shape, NAN if v is None else v) for v in values])
+    np.testing.assert_equal(
+        dataset[0].infos, {"g": expected, "late": np.array([NAN, NAN, NAN, 1])}
+    )
+
+
 @pytest.mark.parametrize("data_format", get_storage_keys())
 @pytest.mark.parametrize("reported_at_reset", [True, False])
 def test_padded_uint64_keeps_its_value(data_format, reported_at_reset):
@@ -241,11 +338,15 @@ def test_padded_uint64_keeps_its_value(data_format, reported_at_reset):
     np.testing.assert_array_equal(dataset[0].infos["id"], expected)
 
 
-def test_pad_infos_rejects_non_numeric_values():
+@pytest.mark.parametrize(
+    "value, value_type",
+    [("reach", "str with dtype <U5"), (np.array(["a"]), "ndarray with dtype <U1")],
+)
+def test_pad_infos_rejects_non_numeric_values(value, value_type):
     buffer = EpisodeBuffer(
-        observations=np.zeros(1, dtype=np.float32), infos={"task": "reach"}
+        observations=np.zeros(1, dtype=np.float32), infos={"task": value}
     )
-    with pytest.raises(ValueError, match="'task'.*StepDataCallback"):
+    with pytest.raises(ValueError, match=f"'task'.*{value_type}.*StepDataCallback"):
         buffer.add_step_data(_step_data({}))
 
 
