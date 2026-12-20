@@ -1590,6 +1590,7 @@
 <span class="sd">                Defaults to the episodes of this dataset, in the order of `episode_indices`.</span>
 <span class="sd">        """</span>
         <span class="k">if</span> <span class="n">episode_indices</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">episode_indices</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
             <span class="n">episode_indices</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">episode_indices</span>
         <span class="k">return</span> <span class="nb">iter</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">storage</span><span class="o">.</span><span class="n">get_episode_metadata</span><span class="p">(</span><span class="n">episode_indices</span><span class="p">))</span>
 

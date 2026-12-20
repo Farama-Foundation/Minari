@@ -1276,7 +1276,6 @@
             
             <section class="tex2jax_ignore mathjax_ignore" id="medium-play">
 <h1>Medium-Play<a class="headerlink" href="#medium-play" title="Link to this heading">¶</a></h1>
-<img src="../medium-play-v2.gif" width="200" style="display: block; margin:0 auto"/>
 <section id="description">
 <h2>Description<a class="headerlink" href="#description" title="Link to this heading">¶</a></h2>
 <p>The data is collected from the <a class="reference external" href="https://robotics.farama.org/envs/maze/ant_maze/"><code class="docutils literal notranslate"><span class="pre">AntMaze_Medium-v4</span></code></a> environment. At the beginning of each episode random locations for the goal and agent’s reset are selected. The success rate of all the trajectories is more than 80%, failed trajectories occur because the Ant flips and can’t stand up again. As in <code class="docutils literal notranslate"><span class="pre">v1</span></code> the reward is sparse, but the data is collected with <code class="docutils literal notranslate"><span class="pre">continuing_task=False</span></code>: the episode terminates as soon as the Ant reaches the goal, so the reward can be collected only once and the maximum return of an episode is 1. The Ant reaches the goals by following a set of waypoints using a goal-reaching policy trained using SAC.</p>

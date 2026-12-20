@@ -1307,6 +1307,35 @@
 </pre></div>
 </div>
 </section>
+<section id="preview-a-dataset-with-an-animated-gif">
+<h2>Preview a dataset with an animated GIF<a class="headerlink" href="#preview-a-dataset-with-an-animated-gif" title="Link to this heading">¶</a></h2>
+<p>Dataset pages show a replay of the recorded episodes. The GIF generator recovers the
+environment and uses the stored reset seeds, reset options, and actions. It stops at the
+first episode without a stored seed, because that episode can’t be reproduced.</p>
+<p>The generator compares each replayed observation with the recorded one. The GIF ends where
+they start to differ, for example because of another version of the simulator. If less than
+one second is left, the generator fails and the dataset page has no GIF.</p>
+<p>Run these commands from the root of the repository. To preview a small dataset generated
+by a deterministic FrozenLake policy:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">pip install -e ".[create,hdf5,hf]"</span>
+<span class="go">pip install "gymnasium[toy-text]" absl-py imageio</span>
+<span class="go">python docs/_scripts/demo_dataset_gif.py docs/_build/demo-gifs</span>
+</pre></div>
+</div>
+<p>The example creates a temporary dataset, replays its successful episode, and writes
+<code class="docutils literal notranslate"><span class="pre">docs/_build/demo-gifs/frozenlake-preview-v0.gif</span></code>.</p>
+<p>To preview a remote dataset, install its environment requirements and run the replay tool
+directly. <code class="docutils literal notranslate"><span class="pre">--download</span></code> downloads the dataset if you don’t have it locally:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">pip install "gymnasium-robotics&gt;=1.2.4"</span>
+<span class="go">python docs/_scripts/generate_gif.py --dataset_id=D4RL/pointmaze/umaze-v2 --path=docs/_build/demo-gifs --download</span>
+</pre></div>
+</div>
+<p>The documentation build reuses the GIFs that are already published, and generates at most
+50 missing ones. To change this limit, pass <code class="docutils literal notranslate"><span class="pre">--max-new-gifs</span></code> to
+<code class="docutils literal notranslate"><span class="pre">docs/_scripts/gen_dataset_md.py</span></code>. After a change that makes the published GIFs outdated,
+increase <code class="docutils literal notranslate"><span class="pre">GIF_VERSION</span></code> in <code class="docutils literal notranslate"><span class="pre">docs/_scripts/generate_gif.py</span></code>. The next builds then replace them,
+up to the limit in each build. Until a GIF is replaced, its dataset page has no preview.</p>
+</section>
 </section>
 
           </article>
@@ -1359,6 +1388,7 @@
               <ul>
 <li><a class="reference internal" href="#">Minari documentation</a><ul>
 <li><a class="reference internal" href="#build-the-documentation">Build the Documentation</a></li>
+<li><a class="reference internal" href="#preview-a-dataset-with-an-animated-gif">Preview a dataset with an animated GIF</a></li>
 </ul>
 </li>
 </ul>

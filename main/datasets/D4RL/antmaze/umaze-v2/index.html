@@ -1276,7 +1276,6 @@
             
             <section class="tex2jax_ignore mathjax_ignore" id="umaze">
 <h1>Umaze<a class="headerlink" href="#umaze" title="Link to this heading">¶</a></h1>
-<img src="../umaze-v2.gif" width="200" style="display: block; margin:0 auto"/>
 <section id="description">
 <h2>Description<a class="headerlink" href="#description" title="Link to this heading">¶</a></h2>
 <p>The data is collected from the <a class="reference external" href="https://robotics.farama.org/envs/maze/ant_maze/"><code class="docutils literal notranslate"><span class="pre">AntMaze_UMaze-v4</span></code></a> environment, which contains a U shape maze. Every episode has the same fixed goal and reset locations. The success rate of all the trajectories is more than 90%, failed trajectories occur because the Ant flips and can’t stand up again. As in <code class="docutils literal notranslate"><span class="pre">v1</span></code> the reward is sparse, but the data is collected with <code class="docutils literal notranslate"><span class="pre">continuing_task=False</span></code>: the episode terminates as soon as the Ant reaches the goal, so the reward can be collected only once and the maximum return of an episode is 1. The Ant reaches the goals by following a set of waypoints using a goal-reaching policy trained using SAC.</p>
