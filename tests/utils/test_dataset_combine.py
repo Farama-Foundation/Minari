@@ -220,6 +220,23 @@ def test_combine_creates_output_namespace(data_format):
     assert combined.combined_datasets == [source.id for source in sources]
 
 
+@pytest.mark.parametrize(
+    "output_id", ["no-version", "new/no-version", "new/bad name-v0"]
+)
+def test_combine_rejects_malformed_output_id(output_id):
+    space = gym.spaces.Box(0.0, 1.0, (1,))
+    sources = [
+        _create_space_test_dataset(f"input-{i}-v0", space, space, None, "hdf5")
+        for i in range(2)
+    ]
+
+    with pytest.raises((TypeError, ValueError)):
+        combine_datasets(sources, output_id)
+
+    assert list_local_namespaces() == []
+    assert list(minari.list_local_datasets()) == [source.id for source in sources]
+
+
 @pytest.mark.parametrize("data_format", ["hdf5", "arrow"])
 @pytest.mark.parametrize("env", [None, "CartPole-v1"])
 @pytest.mark.parametrize("mismatched_space", ["observation", "action"])
