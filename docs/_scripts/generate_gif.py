@@ -1,10 +1,16 @@
+import os
 from pathlib import Path
 
 import imageio.v3 as iio
+import numpy as np
 from absl import app, flags
+from PIL import Image
 
 import minari
 
+
+# Dataset pages show the GIFs at this width.
+GIF_WIDTH = 200
 
 FLAGS = flags.FLAGS
 flags.DEFINE_string("dataset_id", None, "Dataset ID")
@@ -24,8 +30,20 @@ def _space_at(values, index):
         return values[index]
 
 
+def _render(env):
+    """Render a frame, shrunk to GIF_WIDTH if it is wider."""
+    frame = Image.fromarray(env.render())
+    if frame.width > GIF_WIDTH:
+        height = max(1, round(frame.height * GIF_WIDTH / frame.width))
+        frame = frame.resize((GIF_WIDTH, height), Image.Resampling.LANCZOS)
+    return np.asarray(frame)
+
+
 def generate_gif(dataset_id, path, num_frames=512, fps=32, *, download=False):
-    """Render up to num_frames of recorded actions in their original environment."""
+    """Replay recorded episodes in their original environment, up to num_frames.
+
+    Stops at the first episode without a stored seed, as its initial state is unknown.
+    """
     if num_frames < 1 or fps < 1:
         raise ValueError("num_frames and fps must be positive.")
 
@@ -37,16 +55,20 @@ def generate_gif(dataset_id, path, num_frames=512, fps=32, *, download=False):
         metadatas = dataset.storage.get_episode_metadata(dataset.episode_indices)
         for episode, episode_metadata in zip(dataset.iterate_episodes(), metadatas):
             seed = episode_metadata.get("seed")
-            if not images and seed is None:
+            if seed is None:
+                if images:
+                    break
                 raise ValueError("Cannot reproduce episodes with unknown seed.")
 
             env.reset(seed=seed, options=episode_metadata.get("options"))
-            images.append(env.render())
+            images.append(_render(env))
             for step_id in range(min(len(episode), num_frames - len(images))):
                 action = _space_at(episode.actions, step_id)
-                _, _, terminated, truncated, _ = env.step(action)
-                images.append(env.render())
-                if terminated or truncated:
+                _, _, terminated, _, _ = env.step(action)
+                images.append(_render(env))
+                # Recordings can be longer than the environment's time limit, so
+                # truncation doesn't end the replay.
+                if terminated:
                     break
             if len(images) == num_frames:
                 break
@@ -58,7 +80,15 @@ def generate_gif(dataset_id, path, num_frames=512, fps=32, *, download=False):
 
     gif_file = Path(path) / f"{dataset_id}.gif"
     gif_file.parent.mkdir(parents=True, exist_ok=True)
-    iio.imwrite(gif_file, images, duration=round(1000 / fps), loop=0)
+    # An interrupted write must not leave a partial GIF to be published and cached.
+    partial_file = gif_file.with_name(f"{gif_file.name}.part")
+    try:
+        iio.imwrite(
+            partial_file, images, extension=".gif", duration=round(1000 / fps), loop=0
+        )
+        os.replace(partial_file, gif_file)
+    finally:
+        partial_file.unlink(missing_ok=True)
     return str(gif_file)
 
 

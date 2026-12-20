@@ -21,6 +21,8 @@ import shutil
 from pathlib import Path
 
 import sphinx_gallery.gen_rst
+from docutils import nodes
+from sphinx.util.osutil import relative_uri
 
 import minari
 
@@ -142,9 +144,25 @@ def move_404(app, exception):
         fp.write(content)
 
 
+def link_dataset_gifs(app, doctree, docname):
+    """Point dataset pages at the GIFs published by copy_dataset_gifs.
+
+    Sphinx would otherwise also copy every GIF to _images.
+    """
+    if app.builder.name not in ("html", "dirhtml"):
+        return
+    page_uri = app.builder.get_target_uri(docname)
+    for image in doctree.findall(nodes.image):
+        uri = image["uri"]
+        if uri.startswith("datasets/") and uri.endswith(".gif"):
+            image["uri"] = relative_uri(page_uri, uri)
+            # Sphinx leaves images with a "?" candidate where they are.
+            image["candidates"] = {"?": ""}
+
+
 def copy_dataset_gifs(app, exception):
-    """Keep published GIF URLs available for subsequent builds to cache."""
-    if exception is not None or app.builder.name != "dirhtml":
+    """Publish GIFs at stable URLs, which later builds use as a cache."""
+    if exception is not None or app.builder.name not in ("html", "dirhtml"):
         return
     srcdir = Path(app.srcdir)
     for gif_path in srcdir.joinpath("datasets").rglob("*.gif"):
@@ -173,6 +191,7 @@ def refresh_dataset_links(app, docname, source):
 def setup(app):
     app.connect("source-read", refresh_dataset_links)
     app.connect("build-finished", move_404)
+    app.connect("doctree-resolved", link_dataset_gifs)
     app.connect("build-finished", copy_dataset_gifs)
 
 

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import argparse
 import logging
 import os
 import pathlib
+import random
 import re
 import shutil
 import subprocess
@@ -11,6 +13,7 @@ import venv
 import warnings
 from collections import defaultdict
 from multiprocessing import Pool
+from multiprocessing.pool import ThreadPool
 from typing import OrderedDict
 
 import generate_env_table
@@ -29,6 +32,10 @@ NAMESPACE_CONTENTS = defaultdict(OrderedDict)
 GIF_CACHE_URL = (
     "https://raw.githubusercontent.com/Farama-Foundation/Minari/gh-pages/main/datasets"
 )
+# GIFs are only cached once the whole build is deployed, so each build generates a
+# limited number of them to be sure to finish.
+MAX_NEW_GIFS = 50
+GIF_TIMEOUT_SECONDS = 30 * 60
 
 NO_ENV_MSG = """
 ```{eval-rst}
@@ -96,7 +103,7 @@ This environment can be recovered from the Minari dataset as follows:
 """
 
 
-def main():
+def main(max_new_gifs: int = MAX_NEW_GIFS):
     os.environ["TQDM_DISABLE"] = "1"
     DATASET_FOLDER.mkdir(parents=True, exist_ok=True)
 
@@ -140,19 +147,59 @@ def main():
     for namespace, content in NAMESPACE_CONTENTS.items():
         _generate_namespace_page(namespace, content)
 
+    with ThreadPool(processes=16) as pool:
+        cached = pool.map(_get_cached_gif, remote_datasets)
+    cached_gifs = {id for id, is_cached in zip(remote_datasets, cached) if is_cached}
+    missing_gifs = [
+        dataset_id
+        for dataset_id, metadata in remote_datasets.items()
+        if dataset_id not in cached_gifs and metadata.get("env_spec") is not None
+    ]
+    # Sample, so that datasets that always fail can't use up the limit of every build.
+    new_gifs = set(
+        random.sample(missing_gifs, min(max(max_new_gifs, 0), len(missing_gifs)))
+    )
+
     with Pool(processes=16) as pool:
-        pool.map(_generate_dataset_page, remote_datasets.items())
+        has_gif = pool.starmap(
+            _generate_dataset_page,
+            [
+                (dataset_id, metadata, dataset_id in new_gifs)
+                for dataset_id, metadata in remote_datasets.items()
+            ],
+            chunksize=1,
+        )
+
+    failed = sorted(
+        id for id, ok in zip(remote_datasets, has_gif) if not ok and id in new_gifs
+    )
+    print(
+        f"{has_gif.count(False)} of {len(has_gif)} datasets have no GIF preview: "
+        f"{len(failed)} failed to generate, "
+        f"{len(missing_gifs) - len(new_gifs)} were left for later builds, "
+        f"{len(has_gif) - len(cached_gifs) - len(missing_gifs)} have no environment."
+    )
+    if failed:
+        print(f"Failed GIFs: {', '.join(failed)}")
 
     del os.environ["TQDM_DISABLE"]
 
 
-def _get_cached_gif(dataset_id: str, gif_path: pathlib.Path) -> bool:
+def _get_cached_gif(dataset_id: str) -> bool:
     try:
         response = requests.get(f"{GIF_CACHE_URL}/{dataset_id}.gif", timeout=10)
-    except requests.RequestException:
+    except requests.RequestException as e:
+        warnings.warn(f"Failed to fetch the cached gif for {dataset_id}: {e}")
+        return False
+    if response.status_code == 404:
         return False
     if not response.ok or not response.content.startswith((b"GIF87a", b"GIF89a")):
+        warnings.warn(
+            f"Ignoring the cached gif for {dataset_id}: HTTP {response.status_code}, "
+            f"content starts with {response.content[:16]!r}"
+        )
         return False
+    gif_path = DATASET_FOLDER / f"{dataset_id}.gif"
     gif_path.parent.mkdir(parents=True, exist_ok=True)
     gif_path.write_bytes(response.content)
     return True
@@ -170,6 +217,7 @@ def _generate_gif(dataset_id: str, python_path: pathlib.Path) -> bool:
                     "--download",
                 ],
                 env={**os.environ, "MINARI_DATASETS_PATH": datasets_path},
+                timeout=GIF_TIMEOUT_SECONDS,
             )
         return True
     except Exception as e:
@@ -177,8 +225,8 @@ def _generate_gif(dataset_id: str, python_path: pathlib.Path) -> bool:
         return False
 
 
-def _generate_dataset_page(arg):
-    dataset_id, metadata = arg
+def _generate_dataset_page(dataset_id: str, metadata: dict, new_gif: bool) -> bool:
+    """Write the page of a dataset and return whether it has a GIF."""
     _, dataset_name, version = parse_dataset_id(dataset_id)
     versioned_name = gen_dataset_id(None, dataset_name, version)
 
@@ -201,9 +249,10 @@ def _generate_dataset_page(arg):
     env_spec = metadata.get("env_spec")
     eval_env_spec = metadata.get("eval_env_spec")
     gif_path = DATASET_FOLDER / f"{dataset_id}.gif"
-    has_gif = _get_cached_gif(dataset_id, gif_path) or (
-        env_spec is not None and _generate_gif(dataset_id, python_path)
-    )
+    if new_gif:
+        has_gif = _generate_gif(dataset_id, python_path)
+    else:
+        has_gif = gif_path.is_file()
 
     env_docs = """"""
 
@@ -280,6 +329,7 @@ def _generate_dataset_page(arg):
 
     logging.info(f"Generated dataset page for {dataset_id}")
     shutil.rmtree(venv_name)
+    return has_gif
 
 
 def _generate_namespace_page(namespace: str, namespace_content):
@@ -309,4 +359,11 @@ def _generate_namespace_page(namespace: str, namespace_content):
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--max-new-gifs",
+        type=int,
+        default=MAX_NEW_GIFS,
+        help="Maximum number of missing GIFs to generate in this build",
+    )
+    main(parser.parse_args().max_new_gifs)
