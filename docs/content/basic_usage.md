@@ -339,6 +339,20 @@ env = DataCollector(env, record_infos=True)
 
 ```{eval-rst}
 In this example, the :class:`minari.DataCollector` wraps the `'CartPole-v1'` environment from Gymnasium. We set ``record_infos=True`` so the wrapper will also collect the returned ``info`` dictionaries to create the dataset. For the full list of arguments, read the :class:`minari.DataCollector` documentation.
+
+.. note::
+   The environment spec is saved with the dataset so that :func:`minari.MinariDataset.recover_environment` can rebuild it later. Wrappers that do not inherit from ``gymnasium.utils.RecordConstructorArgs``, such as the ``Monitor`` wrapper from Stable Baselines3, usually cannot be rebuilt, and :class:`minari.DataCollector` warns you if one of them is inside.
+
+   If the wrapper does not change the observations, actions or rewards, apply it outside the collector. Keep a reference to the collector, because ``create_dataset`` must be called on it:
+
+   .. code-block:: python
+
+      collector = DataCollector(gym.make('CartPole-v1'))
+      env = Monitor(collector)
+      # ... step env ...
+      dataset = collector.create_dataset(dataset_id="cartpole/test-v0")
+
+   The changes made by a wrapper outside the collector are not recorded. If the dataset must contain them, keep the wrapper inside, make it inherit from ``RecordConstructorArgs``, and call ``RecordConstructorArgs.__init__`` with its constructor arguments.
 ```
 
 ### Save Dataset
