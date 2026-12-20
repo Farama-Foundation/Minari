@@ -307,6 +307,11 @@ def _encode_info(info: dict):
 
             if values.ndim == 1:
                 array = pa.array(values)
+                if pa.types.is_list(array.type):
+                    raise ValueError(
+                        f"Info '{key}' is an object array of sequences, which is not "
+                        "supported. Use an array with a fixed shape per step instead."
+                    )
                 arrays.append(array)
                 fields.append(pa.field(key, array.type))
             else:

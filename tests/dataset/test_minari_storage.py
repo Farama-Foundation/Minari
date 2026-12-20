@@ -663,3 +663,27 @@ def test_arrow_decode_info_empty_shape_metadata():
     )
     decoded = _decode_info(info_array)
     np.testing.assert_array_equal(decoded["step"], np.array([10, 20, 30]))
+
+
+@pytest.mark.parametrize("data_format", ["arrow", "parquet"])
+def test_ragged_object_array_info_rejected_on_write(tmp_path, data_format):
+    """Reject ragged object array infos on write, as they cannot be read back."""
+    storage = MinariStorage.new(
+        tmp_path / "source",
+        spaces.Box(-1, 1, shape=(2,), dtype=np.float32),
+        spaces.Discrete(2),
+        data_format=data_format,
+    )
+    ragged = np.empty(3, dtype=object)
+    ragged[:] = [[1, 2], [3], [4, 5, 6]]
+    buffer = EpisodeBuffer(
+        observations=np.zeros((3, 2), dtype=np.float32),
+        actions=np.array([0, 1]),
+        rewards=np.array([1.0, 2.0]),
+        terminations=np.array([False, True]),
+        truncations=np.array([False, False]),
+        infos={"ragged": ragged},
+    )
+    with pytest.raises(ValueError, match="ragged"):
+        storage.update_episodes([buffer])
+    assert storage.total_episodes == 0
