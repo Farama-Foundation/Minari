@@ -1318,6 +1318,21 @@
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="minari.MinariDataset.iterate_episode_metadata">
+<span class="sig-prename descclassname"><span class="pre">minari.MinariDataset.</span></span><span class="sig-name descname"><span class="pre">iterate_episode_metadata</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">episode_indices</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterator</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#minari.MinariDataset.iterate_episode_metadata" title="Link to this definition">¶</a></dt>
+<dd><p>Iterate over the metadata of episodes from the dataset.</p>
+<p>Observations, actions and rewards are not loaded. Every episode has the keys
+<code class="docutils literal notranslate"><span class="pre">id</span></code> and <code class="docutils literal notranslate"><span class="pre">total_steps</span></code>. Other keys, such as <code class="docutils literal notranslate"><span class="pre">rewards_sum</span></code> or those of a
+custom <cite>EpisodeMetadataCallback</cite>, can be missing for some or all episodes.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>episode_indices</strong> (<em>Optional</em><em>[</em><em>Iterable</em><em>[</em><em>int</em><em>]</em><em>]</em><em>, </em><em>optional</em>) – episode indices to iterate over.
+Defaults to the episodes of this dataset, in the order of <cite>episode_indices</cite>.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="minari.MinariDataset.filter_episodes">
 <span class="sig-prename descclassname"><span class="pre">minari.MinariDataset.</span></span><span class="sig-name descname"><span class="pre">filter_episodes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">condition</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="../episode_data/#minari.EpisodeData" title="minari.dataset.episode_data.EpisodeData"><span class="pre">EpisodeData</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">bool</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#minari.MinariDataset" title="minari.dataset.minari_dataset.MinariDataset"><span class="pre">MinariDataset</span></a></span></span><a class="headerlink" href="#minari.MinariDataset.filter_episodes" title="Link to this definition">¶</a></dt>
 <dd><p>Filter the dataset episodes with a condition.</p>
@@ -1330,6 +1345,19 @@ i.e filtering for episodes that terminate:</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>condition</strong> (<em>Callable</em><em>[</em><em>[</em><a class="reference internal" href="../episode_data/#minari.EpisodeData" title="minari.EpisodeData"><em>EpisodeData</em></a><em>]</em><em>, </em><em>bool</em><em>]</em>) – function that gets in input an EpisodeData object and returns True if certain condition is met.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="minari.MinariDataset.filter_episodes_by_metadata">
+<span class="sig-prename descclassname"><span class="pre">minari.MinariDataset.</span></span><span class="sig-name descname"><span class="pre">filter_episodes_by_metadata</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">condition</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">bool</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#minari.MinariDataset" title="minari.dataset.minari_dataset.MinariDataset"><span class="pre">MinariDataset</span></a></span></span><a class="headerlink" href="#minari.MinariDataset.filter_episodes_by_metadata" title="Link to this definition">¶</a></dt>
+<dd><p>Select episodes using stored statistics or custom episode metadata.</p>
+<p>Only metadata for episodes in this view is read. For conditions that need
+observations, actions, or individual rewards, use <a class="reference internal" href="#minari.MinariDataset.filter_episodes" title="minari.MinariDataset.filter_episodes"><code class="xref py py-meth docutils literal notranslate"><span class="pre">filter_episodes()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>condition</strong> – Predicate on the metadata dictionary for one episode.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1475,7 +1503,9 @@ i.e filtering for episodes that terminate:</p>
 <li><a class="reference internal" href="#methods">Methods</a><ul>
 <li><a class="reference internal" href="#minari.MinariDataset.sample_episodes"><code class="docutils literal notranslate"><span class="pre">sample_episodes()</span></code></a></li>
 <li><a class="reference internal" href="#minari.MinariDataset.iterate_episodes"><code class="docutils literal notranslate"><span class="pre">iterate_episodes()</span></code></a></li>
+<li><a class="reference internal" href="#minari.MinariDataset.iterate_episode_metadata"><code class="docutils literal notranslate"><span class="pre">iterate_episode_metadata()</span></code></a></li>
 <li><a class="reference internal" href="#minari.MinariDataset.filter_episodes"><code class="docutils literal notranslate"><span class="pre">filter_episodes()</span></code></a></li>
+<li><a class="reference internal" href="#minari.MinariDataset.filter_episodes_by_metadata"><code class="docutils literal notranslate"><span class="pre">filter_episodes_by_metadata()</span></code></a></li>
 <li><a class="reference internal" href="#minari.MinariDataset.set_seed"><code class="docutils literal notranslate"><span class="pre">set_seed()</span></code></a></li>
 <li><a class="reference internal" href="#minari.MinariDataset.recover_environment"><code class="docutils literal notranslate"><span class="pre">recover_environment()</span></code></a></li>
 <li><a class="reference internal" href="#minari.MinariDataset.update_dataset_from_buffer"><code class="docutils literal notranslate"><span class="pre">update_dataset_from_buffer()</span></code></a></li>
