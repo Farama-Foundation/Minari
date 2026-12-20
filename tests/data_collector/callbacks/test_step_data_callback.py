@@ -151,6 +151,11 @@ def test_data_collector_step_data_callback_info_correction(
     assert len(dataset.episode_indices) == num_episodes
 
     check_data_integrity(dataset, list(dataset.episode_indices))
+    # the callback fills the missing infos with -1, so they must not be NaN
+    for episode in dataset.iterate_episodes():
+        timesteps = np.arange(len(episode) + 1).reshape(-1, 1)
+        timesteps[1::2] = -1
+        np.testing.assert_array_equal(episode.infos["timestep"], timesteps)
 
     check_env_recovery(env.env, dataset)
 

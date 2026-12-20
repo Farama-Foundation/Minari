@@ -315,17 +315,20 @@ def _encode_info(info: dict):
             fields.append(pa.field(key, struct, metadata={"shape": data_enc}))
 
         else:
+            # Let NumPy find the common type of values padded with NaN. Arrow
+            # rejects booleans mixed with NaN and reads large uint64 as negative.
             try:
-                array = pa.array(list(values))
-            except pa.ArrowInvalid:
-                # Booleans padded with NaN are not converted to a common type.
-                try:
-                    numeric_values = np.asarray(values)
-                except ValueError:
-                    numeric_values = None
-                if numeric_values is None or numeric_values.dtype.kind != "f":
-                    raise
+                numeric_values = np.asarray(values)
+            except ValueError:
+                numeric_values = None
+            if (
+                numeric_values is not None
+                and numeric_values.ndim == 1
+                and numeric_values.dtype.kind == "f"
+            ):
                 array = pa.array(numeric_values)
+            else:
+                array = pa.array(list(values))
             arrays.append(array)
             fields.append(pa.field(key, array.type))
 

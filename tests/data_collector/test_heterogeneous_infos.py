@@ -1,5 +1,7 @@
 """Infos whose keys change between steps are stored padded with NaN."""
 
+from collections import OrderedDict, defaultdict
+
 import gymnasium as gym
 import numpy as np
 import pytest
@@ -169,6 +171,74 @@ def test_pad_infos_without_reset_info():
             "b": ([NAN, 3.0, NAN], [np.full(2, NAN), np.ones(2), np.full(2, NAN)]),
         },
     )
+
+
+def test_pad_infos_inside_nested_dict():
+    """Keys can change inside a nested dictionary that is always present."""
+    buffer = EpisodeBuffer(
+        observations=np.zeros(1, dtype=np.float32), infos={"contact": {"left": 1.0}}
+    )
+    buffer = buffer.add_step_data(_step_data({"contact": {"left": 2.0}}))
+    buffer = buffer.add_step_data(_step_data({"contact": {"right": 3.0}}))
+
+    np.testing.assert_equal(
+        buffer.infos,
+        {"contact": {"left": [1.0, 2.0, NAN], "right": [NAN, NAN, 3.0]}},
+    )
+
+
+@pytest.mark.parametrize(
+    "dict_type", [OrderedDict, lambda items: defaultdict(float, items)]
+)
+def test_pad_infos_with_dict_subclasses(dict_type):
+    """Steps after a padded one accept subclasses of `dict` at every level."""
+    buffer = EpisodeBuffer(
+        observations=np.zeros(1, dtype=np.float32),
+        infos=dict_type({"nested": dict_type({"a": 0.0})}),
+    )
+    for step in (1.0, 2.0):
+        info = dict_type({"nested": dict_type({"a": step}), "b": step})
+        buffer = buffer.add_step_data(_step_data(info))
+    buffer = buffer.add_step_data(_step_data(dict_type({"b": 3.0})))
+
+    np.testing.assert_equal(
+        buffer.infos,
+        {"nested": {"a": [0.0, 1.0, 2.0, NAN]}, "b": [NAN, 1.0, 2.0, 3.0]},
+    )
+
+
+def test_padding_does_not_change_returned_infos():
+    """The infos returned to the user only have the keys the environment reported."""
+    with DataCollector(ChangingInfoEnv(), record_infos=True) as collector:
+        _, reset_info = collector.reset(seed=0)
+        info = collector.step(0)[4]
+
+    assert reset_info.keys() == {"x_position", "initial_qpos", "is_initial"}
+    assert info.keys() == {"x_position", "x_velocity", "contact", "is_success"}
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize("reported_at_reset", [True, False])
+def test_padded_uint64_keeps_its_value(data_format, reported_at_reset):
+    """Large unsigned integers must not be stored as negative numbers."""
+    value = np.uint64(2**64 - 1)
+    infos = [{"id": value}, {}] if reported_at_reset else [{}, {"id": value}]
+
+    class SetInfo(gym.Wrapper):
+        def reset(self, **kwargs):
+            return self.env.reset(**kwargs)[0], infos[0]
+
+        def step(self, action):
+            return *self.env.step(action)[:4], infos[1]
+
+    env = SetInfo(ChangingInfoEnv())
+    with DataCollector(env, record_infos=True, data_format=data_format) as collector:
+        collector.reset(seed=0)
+        collector.step(0)
+        dataset = collector.create_dataset("padded-uint64/test-v0")
+
+    expected = [float(value), NAN] if reported_at_reset else [NAN, float(value)]
+    np.testing.assert_array_equal(dataset[0].infos["id"], expected)
 
 
 def test_pad_infos_rejects_non_numeric_values():

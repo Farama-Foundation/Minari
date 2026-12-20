@@ -150,6 +150,10 @@ def _have_same_keys(info: Any, buffer: Any) -> bool:
     """Check that two nested dictionaries have the same keys at every level."""
     if not (isinstance(info, dict) and isinstance(buffer, dict)):
         return True
+    if type(info) is not dict or type(buffer) is not dict:
+        # Padding stores plain dictionaries, and JAX does not match them with
+        # subclasses such as `OrderedDict`. Let padding convert both sides.
+        return False
     return info.keys() == buffer.keys() and all(
         _have_same_keys(value, buffer[key]) for key, value in info.items()
     )
@@ -166,8 +170,9 @@ def _missing_like(value: Any, key_path: str) -> Any:
         raise ValueError(
             f"The info key '{key_path}' is not provided at every step and its "
             f"values of type {type(value).__name__} can't be filled with NaN. "
-            "Only numeric infos can change from one step to another; use a "
-            "StepDataCallback to give the infos the same structure at every step."
+            "Only numeric scalars and NumPy arrays can be missing at some steps. "
+            "Use a StepDataCallback to convert lists to NumPy arrays, or to "
+            "provide the key at every step."
         )
     missing = np.full(np.shape(value), np.nan, dtype=dtype)
     return missing if isinstance(value, np.ndarray) else missing[()]
