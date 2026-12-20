@@ -312,6 +312,7 @@ class MinariDataset:
                 Defaults to the episodes of this dataset, in the order of `episode_indices`.
         """
         if episode_indices is None:
+            assert self.episode_indices is not None
             episode_indices = self.episode_indices
         return iter(self.storage.get_episode_metadata(episode_indices))
 
