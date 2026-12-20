@@ -35,6 +35,10 @@ Dataset pages show a replay of the recorded episodes. The GIF generator recovers
 environment and uses the stored reset seeds, reset options, and actions. It stops at the
 first episode without a stored seed, because that episode can't be reproduced.
 
+The generator compares each replayed observation with the recorded one. The GIF ends where
+they start to differ, for example because of another version of the simulator. If less than
+one second is left, the generator fails and the dataset page has no GIF.
+
 Run these commands from the root of the repository. To preview a small dataset generated
 by a deterministic FrozenLake policy:
 
@@ -57,4 +61,6 @@ python docs/_scripts/generate_gif.py --dataset_id=D4RL/pointmaze/umaze-v2 --path
 
 The documentation build reuses the GIFs that are already published, and generates at most
 50 missing ones. To change this limit, pass `--max-new-gifs` to
-`docs/_scripts/gen_dataset_md.py`.
+`docs/_scripts/gen_dataset_md.py`. After a change that makes the published GIFs outdated,
+increase `GIF_VERSION` in `docs/_scripts/generate_gif.py`. The next builds then replace them,
+up to the limit in each build. Until a GIF is replaced, its dataset page has no preview.

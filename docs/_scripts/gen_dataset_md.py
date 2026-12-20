@@ -45,6 +45,9 @@ GIF_CACHE_RETRY = Retry(
 # limited number of them to be sure to finish.
 MAX_NEW_GIFS = 50
 GIF_TIMEOUT_SECONDS = 30 * 60
+# Above this share of failed cache checks, stop instead of deploying pages without the
+# previews that they already had.
+MAX_UNCHECKED_GIFS = 0.1
 
 NO_ENV_MSG = """
 ```{eval-rst}
@@ -162,6 +165,11 @@ def main(max_new_gifs: int = MAX_NEW_GIFS):
     unchecked_gifs = [
         id for id, status in zip(remote_datasets, cached) if status is None
     ]
+    if len(unchecked_gifs) > MAX_UNCHECKED_GIFS * len(remote_datasets):
+        raise RuntimeError(
+            f"Could not check the GIF cache for {len(unchecked_gifs)} of "
+            f"{len(remote_datasets)} datasets. Retry when {GIF_CACHE_URL} is available."
+        )
     uncached = [id for id, status in zip(remote_datasets, cached) if status is False]
     missing_gifs = [
         id for id in uncached if remote_datasets[id].get("env_spec") is not None
@@ -200,7 +208,10 @@ def main(max_new_gifs: int = MAX_NEW_GIFS):
 
 
 def _get_cached_gif(dataset_id: str) -> bool | None:
-    """Fetch a published GIF and return whether there is one, or None if unknown."""
+    """Fetch a published GIF and return whether there is one, or None if unknown.
+
+    GIFs of another GIF_VERSION don't count, so that they are generated again.
+    """
     try:
         with requests.Session() as session:
             session.mount(GIF_CACHE_URL, HTTPAdapter(max_retries=GIF_CACHE_RETRY))
@@ -216,6 +227,8 @@ def _get_cached_gif(dataset_id: str) -> bool | None:
             f"Ignoring the cached gif for {dataset_id}: "
             f"content starts with {response.content[:16]!r}"
         )
+        return False
+    if generate_gif.GIF_VERSION not in response.content:
         return False
     gif_path = DATASET_FOLDER / f"{dataset_id}.gif"
     gif_path.parent.mkdir(parents=True, exist_ok=True)
