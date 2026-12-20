@@ -19,7 +19,7 @@ def test_torch_minari_experience_replay():
 
     gymnasium_robotics = pytest.importorskip("gymnasium_robotics")
     gym.register_envs(gymnasium_robotics)
-    env = gym.make("AdroitHandDoor-v1")
+    env = gym.make("AdroitHandDoor-v2")
 
     sample = dataset.sample()
 
