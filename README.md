@@ -122,13 +122,13 @@ If you use Minari, please consider citing it:
 
 ```
 @misc{younis2026minariinfrastructurecollaborativereinforcement,
-      title={Minari: Infrastructure for Collaborative Reinforcement Learning Datasets}, 
+      title={Minari: Infrastructure for Collaborative Reinforcement Learning Datasets},
       author={Omar G. Younis and Rodrigo Perez-Vicente and John U. Balis and Alex Davey and Will Dudley and Jordan K. Terry},
       year={2026},
       eprint={2611.18644},
       archivePrefix={arXiv},
       primaryClass={cs.LG},
-      url={https://arxiv.org/abs/2611.18644}, 
+      url={https://arxiv.org/abs/2611.18644},
 }
 ```
 
