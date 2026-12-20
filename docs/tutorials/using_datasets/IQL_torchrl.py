@@ -167,27 +167,59 @@ env.set_seed(seed)
 # ~~~~~~~~~~~~~~~~~~~~~~~~
 
 # %%
-# The Minari dataset we will be using is `D4RL/pen/human-v2 <https://minari.farama.org/main/datasets/pen/human/>`_, which consists of 25 human demonstrations. We can create a replay buffer using ``MinariExperienceReplay()``:
+# The Minari dataset we will be using is `D4RL/pen/human-v2 <https://minari.farama.org/main/datasets/pen/human/>`_, which consists of 25 human demonstrations. We convert each episode to a ``TensorDict`` and store all the transitions in a ``TensorDictReplayBuffer``:
 
 # %%
-from torchrl.data.datasets.minari_data import MinariExperienceReplay
-from torchrl.data.replay_buffers import SamplerWithoutReplacement
+import minari
+from tensordict import TensorDict
+from torchrl.data import SamplerWithoutReplacement, TensorDictReplayBuffer, TensorStorage
 
 dataset_id = "D4RL/pen/human-v2"
 batch_size = 256
 
-replay_buffer = MinariExperienceReplay(
-    dataset_id,
-    split_trajs=False,
+minari_dataset = minari.load_dataset(dataset_id, download=True)
+
+
+def episode_to_tensordict(episode):
+    """Convert a Minari episode to a tensordict of transitions."""
+    terminated = torch.as_tensor(episode.terminations).unsqueeze(-1)
+    truncated = torch.as_tensor(episode.truncations).unsqueeze(-1)
+    return TensorDict(
+        {
+            "observation": torch.as_tensor(episode.observations[:-1]),
+            "action": torch.as_tensor(episode.actions),
+            "next": {
+                "observation": torch.as_tensor(episode.observations[1:]),
+                "reward": torch.as_tensor(episode.rewards).unsqueeze(-1),
+                "terminated": terminated,
+                "truncated": truncated,
+                "done": terminated | truncated,
+            },
+        },
+        batch_size=[len(episode)],
+    )
+
+
+transitions = torch.cat([episode_to_tensordict(episode) for episode in minari_dataset])
+
+replay_buffer = TensorDictReplayBuffer(
+    storage=TensorStorage(transitions),
     batch_size=batch_size,
     sampler=SamplerWithoutReplacement(),
     transform=DoubleToFloat(),
 )
 
 # %%
+# Training on empty data raises no error, so we check that the buffer holds real values:
+
+# %%
+for key in ["observation", "action", ("next", "observation"), ("next", "reward")]:
+    assert replay_buffer[:][key].any(), f"{key} contains only zeros"
+
+# %%
 # **Note:** We add the transform ``DoubleToFloat()`` so that the step data is consistent with our environment.
 #
-# On the first run, the dataset will be downloaded from Farama servers and stored in the local cache directory (e.g. ``~/.cache/torchrl/minari/``). Once the dataset is loaded we can iterate over the replay buffer or use ``replay_buffer.sample()`` to load batches of transitions.
+# On the first run, the dataset will be downloaded from Farama servers and stored in the local Minari directory (``~/.minari/datasets/`` by default). Once the dataset is loaded we can iterate over the replay buffer or use ``replay_buffer.sample()`` to load batches of transitions.
 
 # %%
 # Implicit Q-Learning

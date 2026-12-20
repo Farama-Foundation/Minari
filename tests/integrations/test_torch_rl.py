@@ -1,5 +1,8 @@
 import gymnasium as gym
+import numpy as np
 import pytest
+
+import minari
 
 
 pytest.importorskip("torchrl")
@@ -32,3 +35,33 @@ def test_torch_minari_experience_replay():
     # Check that the dataset cannot be written to
     with pytest.raises(RuntimeError):
         dataset.empty()
+
+
+@pytest.mark.xfail(
+    raises=AssertionError,
+    strict=True,
+    reason="TorchRL returns only zeros: https://github.com/pytorch/rl/issues/4899",
+)
+def test_torch_minari_experience_replay_values(tmp_path, monkeypatch):
+    """Tests that the torchrl replay buffer holds the same values as the Minari dataset."""
+    dataset_id = "D4RL/door/human-v2"
+    # Use empty directories, as torchrl would otherwise reuse a previously cached copy
+    monkeypatch.setenv("MINARI_DATASETS_PATH", str(tmp_path / "minari"))
+    replay_buffer = MinariExperienceReplay(
+        dataset_id, batch_size=32, root=tmp_path / "torchrl"
+    )
+    data = replay_buffer[:]
+
+    episodes = list(minari.load_dataset(dataset_id, download=True))
+    expected = {
+        "observation": [episode.observations[:-1] for episode in episodes],
+        "action": [episode.actions for episode in episodes],
+        ("next", "observation"): [episode.observations[1:] for episode in episodes],
+        ("next", "reward"): [episode.rewards[:, None] for episode in episodes],
+        ("next", "terminated"): [episode.terminations[:, None] for episode in episodes],
+        ("next", "truncated"): [episode.truncations[:, None] for episode in episodes],
+    }
+    for key, values in expected.items():
+        np.testing.assert_array_equal(
+            data[key].numpy(), np.concatenate(values), err_msg=str(key)
+        )
