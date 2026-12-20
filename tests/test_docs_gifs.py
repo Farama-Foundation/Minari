@@ -412,7 +412,7 @@ def run_main(gif_tools, monkeypatch, tmp_path):
 def test_new_gifs_are_limited_to_missing_ones(
     run_main, capsys, max_new_gifs, expected_new
 ):
-    cache = {f"cached-{i}-v0": True for i in range(6)}
+    cache: dict[str, bool | None] = {f"cached-{i}-v0": True for i in range(6)}
     cache.update(
         {
             "unchecked-v0": None,
@@ -438,7 +438,7 @@ def test_new_gifs_are_limited_to_missing_ones(
 
 def test_cache_outage_stops_the_build(run_main):
     # One failure in ten is accepted, see the test above.
-    cache = {f"cached-{i}-v0": True for i in range(8)}
+    cache: dict[str, bool | None] = {f"cached-{i}-v0": True for i in range(8)}
     cache.update({"unchecked-a-v0": None, "unchecked-b-v0": None})
     with pytest.raises(RuntimeError, match="GIF cache for 2 of 10 datasets"):
         run_main(cache, 9)

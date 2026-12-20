@@ -314,6 +314,8 @@ class MinariDataset:
         if episode_indices is None:
             assert self.episode_indices is not None
             episode_indices = self.episode_indices
+
+        assert episode_indices is not None
         return iter(self.storage.get_episode_metadata(episode_indices))
 
     def update_dataset_from_buffer(self, buffer: List[EpisodeBuffer]):
