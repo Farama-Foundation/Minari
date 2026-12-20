@@ -282,6 +282,37 @@ def test_string_infos_round_trip(tmp_dataset_dir, data_format):
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
+def test_bytes_infos_round_trip(tmp_dataset_dir, data_format):
+    action_space = spaces.Box(-1, 1, shape=(2,))
+    observation_space = spaces.Box(-1, 1, shape=(3,))
+    steps_per_episode = 3
+    ascii_values = [b"a", b"bc", b"d", b"e"]
+    binary_values = [b"\xff\x01", b"a", "\u00e9".encode(), b"\x80"]
+
+    buffer = EpisodeBuffer(
+        id=0,
+        observations=list(np.zeros((steps_per_episode + 1, 3), dtype=np.float32)),
+        actions=list(np.zeros((steps_per_episode, 2), dtype=np.float32)),
+        rewards=[0.0] * steps_per_episode,
+        terminations=[False, False, True],
+        truncations=[False] * steps_per_episode,
+        infos={"ascii": ascii_values, "nested": {"binary": binary_values}},
+    )
+
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=observation_space,
+        action_space=action_space,
+        data_format=data_format,
+    )
+    storage.update_episodes([buffer])
+
+    infos = next(iter(storage.get_episodes([0])))["infos"]
+    assert list(infos["ascii"]) == ascii_values
+    assert list(infos["nested"]["binary"]) == binary_values
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
 def test_get_episodes_from_iterator(tmp_dataset_dir, data_format):
     observation_space = spaces.Box(-1, 1, shape=(3,))
     action_space = spaces.Discrete(4)
