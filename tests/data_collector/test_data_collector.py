@@ -3,7 +3,10 @@ import warnings
 import gymnasium as gym
 import numpy as np
 import pytest
+from gymnasium.envs.classic_control.cartpole import CartPoleEnv
+from gymnasium.wrappers import FlattenObservation
 
+import minari
 from minari import DataCollector, EpisodeData, MinariDataset, StepDataCallback
 from minari.dataset._storages import get_storage_keys
 from minari.dataset.minari_dataset import parse_dataset_id
@@ -226,11 +229,26 @@ def test_warns_on_wrapper_that_cannot_be_recreated():
     env.close()
 
 
+@pytest.mark.parametrize("has_spec", [True, False])
+def test_no_warning_without_unrecreatable_wrappers(has_spec):
+    if has_spec:
+        # FlattenObservation records its (empty) kwargs, so it can be recreated
+        env = FlattenObservation(gym.make("CartPole-v1"))
+    else:
+        env = CartPoleEnv()
+        assert env.spec is None
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*RecordConstructorArgs")
+        env = DataCollector(env)
+    env.close()
+
+
 def test_wrapper_outside_collector_can_be_recovered():
     dataset_id = "cartpole/outside-wrapper-v0"
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        env = _PlainWrapper(DataCollector(gym.make("CartPole-v1")))
+        collector = DataCollector(gym.make("CartPole-v1"))
+        env = _PlainWrapper(collector)
     assert not any("RecordConstructorArgs" in str(w.message) for w in caught)
 
     env.reset(seed=42)
@@ -238,11 +256,45 @@ def test_wrapper_outside_collector_can_be_recovered():
         _, _, terminated, truncated, _ = env.step(env.action_space.sample())
         if terminated or truncated:
             env.reset()
-    collector = env.env
-    assert isinstance(collector, DataCollector)
     dataset = collector.create_dataset(dataset_id=dataset_id)
 
     recovered = dataset.recover_environment()
     recovered.close()
     env.close()
     check_load_and_delete_dataset(dataset_id)
+
+
+def test_create_dataset_warns_on_eval_env_that_cannot_be_recreated():
+    dataset_id = "cartpole/eval-env-wrapper-v0"
+    env = DataCollector(gym.make("CartPole-v1"))
+    env.reset(seed=42)
+    env.step(env.action_space.sample())
+    eval_env = _PlainWrapper(gym.make("CartPole-v1"))
+    with pytest.warns(
+        UserWarning, match="RecordConstructorArgs.*_PlainWrapper"
+    ) as caught:
+        dataset = env.create_dataset(dataset_id=dataset_id, eval_env=eval_env)
+    (warning,) = (w for w in caught if "RecordConstructorArgs" in str(w.message))
+    assert warning.filename == __file__
+
+    with pytest.raises(ValueError, match="_PlainWrapper"):
+        dataset.recover_environment(eval_env=True)
+    eval_env.close()
+    env.close()
+    check_load_and_delete_dataset(dataset_id)
+
+
+def test_create_dataset_from_buffers_warns_on_env_that_cannot_be_recreated():
+    dataset_id = "cartpole/buffer-wrapper-v0"
+    env = _PlainWrapper(gym.make("CartPole-v1"))
+    with pytest.warns(
+        UserWarning, match="RecordConstructorArgs.*_PlainWrapper"
+    ) as caught:
+        dataset = minari.create_dataset_from_buffers(dataset_id, buffer=[], env=env)
+    (warning,) = (w for w in caught if "RecordConstructorArgs" in str(w.message))
+    assert warning.filename == __file__
+
+    with pytest.raises(ValueError, match="_PlainWrapper"):
+        dataset.recover_environment()
+    env.close()
+    minari.delete_dataset(dataset_id)
