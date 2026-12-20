@@ -1210,13 +1210,10 @@
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../../datasets/community/tradefloor/">Tradefloor</a><input class="toctree-checkbox" id="toctree-checkbox-186" name="toctree-checkbox-186" role="switch" type="checkbox"/><label for="toctree-checkbox-186"><div class="visually-hidden">Toggle navigation of Tradefloor</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../../../datasets/community/tradefloor/tradefloor/">Tradefloor</a><input class="toctree-checkbox" id="toctree-checkbox-187" name="toctree-checkbox-187" role="switch" type="checkbox"/><label for="toctree-checkbox-187"><div class="visually-hidden">Toggle navigation of Tradefloor</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
-<li class="toctree-l4 has-children"><a class="reference internal" href="../../../datasets/community/tradefloor/tradefloor/portfolio/">Portfolio</a><input class="toctree-checkbox" id="toctree-checkbox-188" name="toctree-checkbox-188" role="switch" type="checkbox"/><label for="toctree-checkbox-188"><div class="visually-hidden">Toggle navigation of Portfolio</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
-<li class="toctree-l5"><a class="reference internal" href="../../../datasets/community/tradefloor/tradefloor/portfolio/ppo-v0/">Ppo</a></li>
-<li class="toctree-l5"><a class="reference internal" href="../../../datasets/community/tradefloor/tradefloor/portfolio/random-v0/">Random</a></li>
-<li class="toctree-l5"><a class="reference internal" href="../../../datasets/community/tradefloor/tradefloor/portfolio/equal-weight-v0/">Equal-Weight</a></li>
-</ul>
-</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../../datasets/community/tradefloor/portfolio/">Portfolio</a><input class="toctree-checkbox" id="toctree-checkbox-187" name="toctree-checkbox-187" role="switch" type="checkbox"/><label for="toctree-checkbox-187"><div class="visually-hidden">Toggle navigation of Portfolio</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../datasets/community/tradefloor/portfolio/ppo-v0/">Ppo</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../datasets/community/tradefloor/portfolio/random-v0/">Random</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../datasets/community/tradefloor/portfolio/equal-weight-v0/">Equal-Weight</a></li>
 </ul>
 </li>
 </ul>
@@ -1288,6 +1285,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.storage</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_dataset_path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.storage.hosting</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_cloud_storage</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.storage.local</span><span class="w"> </span><span class="kn">import</span> <span class="n">list_non_hidden_dirs</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">minari.storage.remotes</span><span class="w"> </span><span class="kn">import</span> <span class="n">DEFAULT_REMOTE</span>
 
 
 <span class="n">NAMESPACE_REGEX</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[-_\w][-_\w/]*[-_\w]+"</span><span class="p">)</span>
@@ -1459,15 +1457,19 @@
 
 <div class="viewcode-block" id="list_remote_namespaces">
 <a class="viewcode-back" href="../../../api/namespace/namespace/#minari.namespace.list_remote_namespaces">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">list_remote_namespaces</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">list_remote_namespaces</span><span class="p">(</span><span class="n">remote_path</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Get the names of the namespaces in the remote server.</span>
 
 <span class="sd">    Note: The namespace API is an experimental feature and may change in future releases.</span>
 
+<span class="sd">    Args:</span>
+<span class="sd">        remote_path (str, optional): the remote to list, for example ``hf://user``. Defaults to</span>
+<span class="sd">            the ``MINARI_REMOTE`` environment variable, or the Farama server if it is unset.</span>
+
 <span class="sd">    Returns:</span>
 <span class="sd">       List[str]: names of all remote namespaces.</span>
 <span class="sd">    """</span>
-    <span class="n">cloud_storage</span> <span class="o">=</span> <span class="n">get_cloud_storage</span><span class="p">()</span>
+    <span class="n">cloud_storage</span> <span class="o">=</span> <span class="n">get_cloud_storage</span><span class="p">(</span><span class="n">remote_path</span><span class="o">=</span><span class="n">remote_path</span><span class="p">)</span>
     <span class="n">remote_namespaces</span> <span class="o">=</span> <span class="n">cloud_storage</span><span class="o">.</span><span class="n">list_namespaces</span><span class="p">()</span>
     <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="n">remote_namespaces</span><span class="p">)</span></div>
 
@@ -1475,7 +1477,9 @@
 
 <div class="viewcode-block" id="download_namespace_metadata">
 <a class="viewcode-back" href="../../../api/namespace/namespace/#minari.namespace.download_namespace_metadata">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">download_namespace_metadata</span><span class="p">(</span><span class="n">namespace</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">overwrite</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">download_namespace_metadata</span><span class="p">(</span>
+    <span class="n">namespace</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">overwrite</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">remote_path</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Download remote namespace to local database.</span>
 
 <span class="sd">    Note: The namespace API is an experimental feature and may change in future releases.</span>
@@ -1483,6 +1487,8 @@
 <span class="sd">    Args:</span>
 <span class="sd">        namespace (str): identifier for the remote namespace.</span>
 <span class="sd">        overwrite (bool): whether to overwrite existing local metadata. Defaults to False.</span>
+<span class="sd">        remote_path (str, optional): the remote to download from, for example ``hf://user``.</span>
+<span class="sd">            Defaults to the ``MINARI_REMOTE`` environment variable, or the Farama server if it is unset.</span>
 <span class="sd">    """</span>
     <span class="n">validate_namespace</span><span class="p">(</span><span class="n">namespace</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">overwrite</span> <span class="ow">and</span> <span class="n">namespace</span> <span class="ow">in</span> <span class="n">list_local_namespaces</span><span class="p">():</span>
@@ -1491,12 +1497,14 @@
             <span class="ne">UserWarning</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="k">return</span>
-    <span class="k">if</span> <span class="n">namespace</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">list_remote_namespaces</span><span class="p">():</span>
+    <span class="k">if</span> <span class="n">remote_path</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">remote_path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">getenv</span><span class="p">(</span><span class="s2">"MINARI_REMOTE"</span><span class="p">,</span> <span class="n">DEFAULT_REMOTE</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">namespace</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">list_remote_namespaces</span><span class="p">(</span><span class="n">remote_path</span><span class="o">=</span><span class="n">remote_path</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"The namespace '</span><span class="si">{</span><span class="n">namespace</span><span class="si">}</span><span class="s2">' doesn't exist in the remote Farama server."</span>
+            <span class="sa">f</span><span class="s2">"The namespace '</span><span class="si">{</span><span class="n">namespace</span><span class="si">}</span><span class="s2">' doesn't exist in the remote '</span><span class="si">{</span><span class="n">remote_path</span><span class="si">}</span><span class="s2">'."</span>
         <span class="p">)</span>
 
-    <span class="n">cloud_storage</span> <span class="o">=</span> <span class="n">get_cloud_storage</span><span class="p">()</span>
+    <span class="n">cloud_storage</span> <span class="o">=</span> <span class="n">get_cloud_storage</span><span class="p">(</span><span class="n">remote_path</span><span class="o">=</span><span class="n">remote_path</span><span class="p">)</span>
     <span class="n">data_path</span> <span class="o">=</span> <span class="n">get_dataset_path</span><span class="p">()</span>
     <span class="p">(</span><span class="n">data_path</span> <span class="o">/</span> <span class="n">namespace</span><span class="p">)</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">cloud_storage</span><span class="o">.</span><span class="n">download_namespace_metadata</span><span class="p">(</span><span class="n">namespace</span><span class="p">,</span> <span class="n">data_path</span><span class="p">)</span></div>

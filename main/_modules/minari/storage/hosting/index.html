@@ -1210,13 +1210,10 @@
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../../../datasets/community/tradefloor/">Tradefloor</a><input class="toctree-checkbox" id="toctree-checkbox-186" name="toctree-checkbox-186" role="switch" type="checkbox"/><label for="toctree-checkbox-186"><div class="visually-hidden">Toggle navigation of Tradefloor</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../../../../datasets/community/tradefloor/tradefloor/">Tradefloor</a><input class="toctree-checkbox" id="toctree-checkbox-187" name="toctree-checkbox-187" role="switch" type="checkbox"/><label for="toctree-checkbox-187"><div class="visually-hidden">Toggle navigation of Tradefloor</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
-<li class="toctree-l4 has-children"><a class="reference internal" href="../../../../datasets/community/tradefloor/tradefloor/portfolio/">Portfolio</a><input class="toctree-checkbox" id="toctree-checkbox-188" name="toctree-checkbox-188" role="switch" type="checkbox"/><label for="toctree-checkbox-188"><div class="visually-hidden">Toggle navigation of Portfolio</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
-<li class="toctree-l5"><a class="reference internal" href="../../../../datasets/community/tradefloor/tradefloor/portfolio/ppo-v0/">Ppo</a></li>
-<li class="toctree-l5"><a class="reference internal" href="../../../../datasets/community/tradefloor/tradefloor/portfolio/random-v0/">Random</a></li>
-<li class="toctree-l5"><a class="reference internal" href="../../../../datasets/community/tradefloor/tradefloor/portfolio/equal-weight-v0/">Equal-Weight</a></li>
-</ul>
-</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../../../datasets/community/tradefloor/portfolio/">Portfolio</a><input class="toctree-checkbox" id="toctree-checkbox-187" name="toctree-checkbox-187" role="switch" type="checkbox"/><label for="toctree-checkbox-187"><div class="visually-hidden">Toggle navigation of Portfolio</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../datasets/community/tradefloor/portfolio/ppo-v0/">Ppo</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../datasets/community/tradefloor/portfolio/random-v0/">Random</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../datasets/community/tradefloor/portfolio/equal-weight-v0/">Equal-Weight</a></li>
 </ul>
 </li>
 </ul>
@@ -1280,17 +1277,19 @@
 <span></span><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">importlib.metadata</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">concurrent.futures</span><span class="w"> </span><span class="kn">import</span> <span class="n">ThreadPoolExecutor</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dict</span><span class="p">,</span> <span class="n">Optional</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.dataset.minari_dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">gen_dataset_id</span><span class="p">,</span> <span class="n">parse_dataset_id</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">minari.dataset.minari_storage</span><span class="w"> </span><span class="kn">import</span> <span class="n">MinariStorage</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">minari.dataset.minari_storage</span><span class="w"> </span><span class="kn">import</span> <span class="n">METADATA_FILE_NAME</span><span class="p">,</span> <span class="n">MinariStorage</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.storage.datasets_root_dir</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_dataset_path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.storage.local</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_dataset</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">minari.storage.remotes</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_cloud_storage</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">minari.storage.remotes</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_cloud_storage</span><span class="p">,</span> <span class="n">split_remote_path</span>
 
 
 <span class="c1"># Use importlib due to circular import when: "from minari import __version__"</span>
@@ -1354,11 +1353,7 @@
         <span class="n">namespace_hierarchy</span><span class="p">,</span>
     <span class="p">)</span>
 
-    <span class="n">remote_path</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="k">if</span> <span class="s2">"://"</span> <span class="ow">in</span> <span class="n">dataset_id</span><span class="p">:</span>
-        <span class="n">remote_type</span><span class="p">,</span> <span class="n">remote_path</span> <span class="o">=</span> <span class="n">dataset_id</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"://"</span><span class="p">,</span> <span class="n">maxsplit</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-        <span class="n">remote_path</span><span class="p">,</span> <span class="n">dataset_id</span> <span class="o">=</span> <span class="n">remote_path</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="n">maxsplit</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-        <span class="n">remote_path</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">remote_type</span><span class="si">}</span><span class="s2">://</span><span class="si">{</span><span class="n">remote_path</span><span class="si">}</span><span class="s2">"</span>
+    <span class="n">remote_path</span><span class="p">,</span> <span class="n">dataset_id</span> <span class="o">=</span> <span class="n">split_remote_path</span><span class="p">(</span><span class="n">dataset_id</span><span class="p">)</span>
 
     <span class="p">(</span>
         <span class="n">namespace</span><span class="p">,</span>
@@ -1439,7 +1434,7 @@
 
     <span class="k">if</span> <span class="n">namespace</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">namespace</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">list_local_namespaces</span><span class="p">():</span>
         <span class="k">for</span> <span class="n">parent_namespace</span> <span class="ow">in</span> <span class="n">namespace_hierarchy</span><span class="p">(</span><span class="n">namespace</span><span class="p">):</span>
-            <span class="n">download_namespace_metadata</span><span class="p">(</span><span class="n">parent_namespace</span><span class="p">)</span>
+            <span class="n">download_namespace_metadata</span><span class="p">(</span><span class="n">parent_namespace</span><span class="p">,</span> <span class="n">remote_path</span><span class="o">=</span><span class="n">remote_path</span><span class="p">)</span>
 
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Downloading </span><span class="si">{</span><span class="n">dataset_id</span><span class="si">}</span><span class="s2"> from Farama servers..."</span><span class="p">)</span>
     <span class="n">datasets_path</span> <span class="o">=</span> <span class="n">get_dataset_path</span><span class="p">()</span>
@@ -1451,6 +1446,8 @@
     <span class="k">if</span> <span class="n">dataset_version</span> <span class="ow">in</span> <span class="n">compatible_dataset_versions</span><span class="p">:</span>
         <span class="n">data_path</span> <span class="o">=</span> <span class="n">file_path</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="s2">"data"</span><span class="p">)</span>
         <span class="n">metadata</span> <span class="o">=</span> <span class="n">MinariStorage</span><span class="o">.</span><span class="n">read_raw_metadata</span><span class="p">(</span><span class="n">data_path</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dataset_id"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">dataset_id</span><span class="p">:</span>
+            <span class="n">_set_local_dataset_id</span><span class="p">(</span><span class="n">data_path</span><span class="p">,</span> <span class="n">metadata</span><span class="p">,</span> <span class="n">dataset_id</span><span class="p">)</span>
         <span class="n">combined_datasets</span> <span class="o">=</span> <span class="n">metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"combined_datasets"</span><span class="p">,</span> <span class="p">[])</span>
 
         <span class="c1"># If the dataset is a combination of other datasets download the subdatasets recursively</span>
@@ -1462,8 +1459,22 @@
                 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">" * </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Downloading extra datasets ..."</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">dataset</span> <span class="ow">in</span> <span class="n">combined_datasets</span><span class="p">:</span>
+                <span class="c1"># The sub-datasets can be hosted next to the combined one or in the default remote</span>
+                <span class="k">if</span> <span class="n">remote_path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">dataset</span> <span class="ow">in</span> <span class="n">list_remote_datasets</span><span class="p">(</span>
+                    <span class="n">remote_path</span><span class="o">=</span><span class="n">remote_path</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="n">dataset</span>
+                <span class="p">):</span>
+                    <span class="n">dataset</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">remote_path</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">dataset</span><span class="si">}</span><span class="s2">"</span>
                 <span class="n">download_dataset</span><span class="p">(</span><span class="n">dataset_id</span><span class="o">=</span><span class="n">dataset</span><span class="p">)</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_set_local_dataset_id</span><span class="p">(</span><span class="n">data_path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">metadata</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">dataset_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Make the id in the metadata match the local path, as `list_local_datasets` requires.</span>
+
+<span class="sd">    They differ when a dataset was uploaded to a different namespace than it was created in.</span>
+<span class="sd">    """</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">data_path</span> <span class="o">/</span> <span class="n">METADATA_FILE_NAME</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+        <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">({</span><span class="o">**</span><span class="n">metadata</span><span class="p">,</span> <span class="s2">"dataset_id"</span><span class="p">:</span> <span class="n">dataset_id</span><span class="p">},</span> <span class="n">f</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="list_remote_datasets">
@@ -1489,20 +1500,21 @@
     <span class="kn">from</span><span class="w"> </span><span class="nn">minari</span><span class="w"> </span><span class="kn">import</span> <span class="n">supported_dataset_versions</span>
 
     <span class="n">cloud_storage</span> <span class="o">=</span> <span class="n">get_cloud_storage</span><span class="p">(</span><span class="n">remote_path</span><span class="o">=</span><span class="n">remote_path</span><span class="p">)</span>
-    <span class="n">dataset_ids</span> <span class="o">=</span> <span class="n">cloud_storage</span><span class="o">.</span><span class="n">list_datasets</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="n">prefix</span><span class="p">)</span>
+    <span class="n">dataset_ids</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">cloud_storage</span><span class="o">.</span><span class="n">list_datasets</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="n">prefix</span><span class="p">))</span>
 
     <span class="k">with</span> <span class="n">ThreadPoolExecutor</span><span class="p">(</span><span class="n">max_workers</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span> <span class="k">as</span> <span class="n">executor</span><span class="p">:</span>
         <span class="n">remote_metadatas</span> <span class="o">=</span> <span class="n">executor</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">cloud_storage</span><span class="o">.</span><span class="n">get_dataset_metadata</span><span class="p">,</span> <span class="n">dataset_ids</span><span class="p">)</span>
 
     <span class="n">remote_datasets</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">max_version</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">dict</span><span class="p">)</span>
-    <span class="k">for</span> <span class="n">metadata</span> <span class="ow">in</span> <span class="n">remote_metadatas</span><span class="p">:</span>
+    <span class="k">for</span> <span class="n">dataset_id</span><span class="p">,</span> <span class="n">metadata</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">dataset_ids</span><span class="p">,</span> <span class="n">remote_metadatas</span><span class="p">):</span>
         <span class="n">supported_dataset</span> <span class="o">=</span> <span class="n">metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"minari_version"</span><span class="p">)</span> <span class="ow">in</span> <span class="n">supported_dataset_versions</span>
         <span class="k">if</span> <span class="n">compatible_minari_version</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">supported_dataset</span><span class="p">:</span>
             <span class="k">continue</span>
 
-        <span class="n">dataset_id</span> <span class="o">=</span> <span class="n">metadata</span><span class="p">[</span><span class="s2">"dataset_id"</span><span class="p">]</span>
-        <span class="n">remote_datasets</span><span class="p">[</span><span class="n">dataset_id</span><span class="p">]</span> <span class="o">=</span> <span class="n">metadata</span>
+        <span class="c1"># Use the id the dataset is hosted under: the one in the metadata can be different</span>
+        <span class="c1"># if the dataset was uploaded to another namespace, and can't be used to download it.</span>
+        <span class="n">remote_datasets</span><span class="p">[</span><span class="n">dataset_id</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">metadata</span><span class="p">,</span> <span class="s2">"dataset_id"</span><span class="p">:</span> <span class="n">dataset_id</span><span class="p">}</span>
 
         <span class="k">if</span> <span class="n">latest_version</span><span class="p">:</span>
             <span class="n">namespace</span><span class="p">,</span> <span class="n">dataset_name</span><span class="p">,</span> <span class="n">version</span> <span class="o">=</span> <span class="n">parse_dataset_id</span><span class="p">(</span><span class="n">dataset_id</span><span class="p">)</span>

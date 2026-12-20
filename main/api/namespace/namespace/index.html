@@ -1211,13 +1211,10 @@
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../../datasets/community/tradefloor/">Tradefloor</a><input class="toctree-checkbox" id="toctree-checkbox-186" name="toctree-checkbox-186" role="switch" type="checkbox"/><label for="toctree-checkbox-186"><div class="visually-hidden">Toggle navigation of Tradefloor</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../../../datasets/community/tradefloor/tradefloor/">Tradefloor</a><input class="toctree-checkbox" id="toctree-checkbox-187" name="toctree-checkbox-187" role="switch" type="checkbox"/><label for="toctree-checkbox-187"><div class="visually-hidden">Toggle navigation of Tradefloor</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
-<li class="toctree-l4 has-children"><a class="reference internal" href="../../../datasets/community/tradefloor/tradefloor/portfolio/">Portfolio</a><input class="toctree-checkbox" id="toctree-checkbox-188" name="toctree-checkbox-188" role="switch" type="checkbox"/><label for="toctree-checkbox-188"><div class="visually-hidden">Toggle navigation of Portfolio</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
-<li class="toctree-l5"><a class="reference internal" href="../../../datasets/community/tradefloor/tradefloor/portfolio/ppo-v0/">Ppo</a></li>
-<li class="toctree-l5"><a class="reference internal" href="../../../datasets/community/tradefloor/tradefloor/portfolio/random-v0/">Random</a></li>
-<li class="toctree-l5"><a class="reference internal" href="../../../datasets/community/tradefloor/tradefloor/portfolio/equal-weight-v0/">Equal-Weight</a></li>
-</ul>
-</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../../datasets/community/tradefloor/portfolio/">Portfolio</a><input class="toctree-checkbox" id="toctree-checkbox-187" name="toctree-checkbox-187" role="switch" type="checkbox"/><label for="toctree-checkbox-187"><div class="visually-hidden">Toggle navigation of Portfolio</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../datasets/community/tradefloor/portfolio/ppo-v0/">Ppo</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../datasets/community/tradefloor/portfolio/random-v0/">Random</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../datasets/community/tradefloor/portfolio/equal-weight-v0/">Equal-Weight</a></li>
 </ul>
 </li>
 </ul>
@@ -1336,7 +1333,7 @@ the <code class="docutils literal notranslate"><span class="pre">cartpole</span>
 <h2>Download Namespace Metadata<a class="headerlink" href="#download-namespace-metadata" title="Link to this heading">¶</a></h2>
 <dl class="py function">
 <dt class="sig sig-object py" id="minari.namespace.download_namespace_metadata">
-<span class="sig-prename descclassname"><span class="pre">minari.namespace.</span></span><span class="sig-name descname"><span class="pre">download_namespace_metadata</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">namespace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">overwrite</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="../../../_modules/minari/namespace/#download_namespace_metadata"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#minari.namespace.download_namespace_metadata" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">minari.namespace.</span></span><span class="sig-name descname"><span class="pre">download_namespace_metadata</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">namespace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">overwrite</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remote_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="../../../_modules/minari/namespace/#download_namespace_metadata"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#minari.namespace.download_namespace_metadata" title="Link to this definition">¶</a></dt>
 <dd><p>Download remote namespace to local database.</p>
 <p>Note: The namespace API is an experimental feature and may change in future releases.</p>
 <dl class="field-list simple">
@@ -1344,6 +1341,8 @@ the <code class="docutils literal notranslate"><span class="pre">cartpole</span>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>namespace</strong> (<em>str</em>) – identifier for the remote namespace.</p></li>
 <li><p><strong>overwrite</strong> (<em>bool</em>) – whether to overwrite existing local metadata. Defaults to False.</p></li>
+<li><p><strong>remote_path</strong> (<em>str</em><em>, </em><em>optional</em>) – the remote to download from, for example <code class="docutils literal notranslate"><span class="pre">hf://user</span></code>.
+Defaults to the <code class="docutils literal notranslate"><span class="pre">MINARI_REMOTE</span></code> environment variable, or the Farama server if it is unset.</p></li>
 </ul>
 </dd>
 </dl>
@@ -1386,12 +1385,16 @@ Notice, that for GCP, this is the path to the service account key file, while fo
 
 <dl class="py function">
 <dt class="sig sig-object py" id="minari.namespace.list_remote_namespaces">
-<span class="sig-prename descclassname"><span class="pre">minari.namespace.</span></span><span class="sig-name descname"><span class="pre">list_remote_namespaces</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../../_modules/minari/namespace/#list_remote_namespaces"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#minari.namespace.list_remote_namespaces" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">minari.namespace.</span></span><span class="sig-name descname"><span class="pre">list_remote_namespaces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">remote_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../../_modules/minari/namespace/#list_remote_namespaces"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#minari.namespace.list_remote_namespaces" title="Link to this definition">¶</a></dt>
 <dd><p>Get the names of the namespaces in the remote server.</p>
 <p>Note: The namespace API is an experimental feature and may change in future releases.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>List[str]</strong> – names of all remote namespaces.</p>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>remote_path</strong> (<em>str</em><em>, </em><em>optional</em>) – the remote to list, for example <code class="docutils literal notranslate"><span class="pre">hf://user</span></code>. Defaults to
+the <code class="docutils literal notranslate"><span class="pre">MINARI_REMOTE</span></code> environment variable, or the Farama server if it is unset.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>List[str]</strong> – names of all remote namespaces.</p>
 </dd>
 </dl>
 </dd></dl>

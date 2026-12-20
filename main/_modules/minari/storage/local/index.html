@@ -1210,13 +1210,10 @@
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../../../datasets/community/tradefloor/">Tradefloor</a><input class="toctree-checkbox" id="toctree-checkbox-186" name="toctree-checkbox-186" role="switch" type="checkbox"/><label for="toctree-checkbox-186"><div class="visually-hidden">Toggle navigation of Tradefloor</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
-<li class="toctree-l3 has-children"><a class="reference internal" href="../../../../datasets/community/tradefloor/tradefloor/">Tradefloor</a><input class="toctree-checkbox" id="toctree-checkbox-187" name="toctree-checkbox-187" role="switch" type="checkbox"/><label for="toctree-checkbox-187"><div class="visually-hidden">Toggle navigation of Tradefloor</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
-<li class="toctree-l4 has-children"><a class="reference internal" href="../../../../datasets/community/tradefloor/tradefloor/portfolio/">Portfolio</a><input class="toctree-checkbox" id="toctree-checkbox-188" name="toctree-checkbox-188" role="switch" type="checkbox"/><label for="toctree-checkbox-188"><div class="visually-hidden">Toggle navigation of Portfolio</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
-<li class="toctree-l5"><a class="reference internal" href="../../../../datasets/community/tradefloor/tradefloor/portfolio/ppo-v0/">Ppo</a></li>
-<li class="toctree-l5"><a class="reference internal" href="../../../../datasets/community/tradefloor/tradefloor/portfolio/random-v0/">Random</a></li>
-<li class="toctree-l5"><a class="reference internal" href="../../../../datasets/community/tradefloor/tradefloor/portfolio/equal-weight-v0/">Equal-Weight</a></li>
-</ul>
-</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../../../datasets/community/tradefloor/portfolio/">Portfolio</a><input class="toctree-checkbox" id="toctree-checkbox-187" name="toctree-checkbox-187" role="switch" type="checkbox"/><label for="toctree-checkbox-187"><div class="visually-hidden">Toggle navigation of Portfolio</div><i class="icon"><svg><use href="#svg-arrow-right"></use></svg></i></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../datasets/community/tradefloor/portfolio/ppo-v0/">Ppo</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../datasets/community/tradefloor/portfolio/random-v0/">Random</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../datasets/community/tradefloor/portfolio/equal-weight-v0/">Equal-Weight</a></li>
 </ul>
 </li>
 </ul>
@@ -1293,6 +1290,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.dataset.minari_storage</span><span class="w"> </span><span class="kn">import</span> <span class="n">MinariStorage</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.storage</span><span class="w"> </span><span class="kn">import</span> <span class="n">hosting</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.storage.datasets_root_dir</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_dataset_path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">minari.storage.remotes</span><span class="w"> </span><span class="kn">import</span> <span class="n">split_remote_path</span>
 
 
 <span class="c1"># Use importlib due to circular import when: "from minari import __version__"</span>
@@ -1319,7 +1317,8 @@
 <span class="w">    </span><span class="sd">"""Retrieve Minari dataset from local database.</span>
 
 <span class="sd">    Args:</span>
-<span class="sd">        dataset_id (str): name id of Minari dataset</span>
+<span class="sd">        dataset_id (str): name id of Minari dataset. It can also be a complete remote path, e.g. `hf://farama-minari/D4RL/door/human-v2`;</span>
+<span class="sd">            the remote is only used to download the dataset, a local dataset with the same id is loaded whatever remote it comes from.</span>
 <span class="sd">        download (bool): if `True` download the dataset if it is not found locally, or download it again</span>
 <span class="sd">            if the local copy cannot be loaded, e.g. when files are missing or the metadata is unreadable</span>
 <span class="sd">            after an interrupted download. Damaged data files are only detected when episodes are read.</span>
@@ -1328,6 +1327,8 @@
 <span class="sd">    Returns:</span>
 <span class="sd">        MinariDataset</span>
 <span class="sd">    """</span>
+    <span class="n">remote_dataset_id</span> <span class="o">=</span> <span class="n">dataset_id</span>
+    <span class="n">_</span><span class="p">,</span> <span class="n">dataset_id</span> <span class="o">=</span> <span class="n">split_remote_path</span><span class="p">(</span><span class="n">dataset_id</span><span class="p">)</span>
     <span class="n">file_path</span> <span class="o">=</span> <span class="n">get_dataset_path</span><span class="p">(</span><span class="n">dataset_id</span><span class="p">)</span>
     <span class="n">data_path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="s2">"data"</span><span class="p">)</span>
 
@@ -1337,7 +1338,7 @@
                 <span class="sa">f</span><span class="s2">"Dataset </span><span class="si">{</span><span class="n">dataset_id</span><span class="si">}</span><span class="s2"> not found locally at </span><span class="si">{</span><span class="n">file_path</span><span class="si">}</span><span class="s2">. Use download=True to download the dataset."</span>
             <span class="p">)</span>
 
-        <span class="n">hosting</span><span class="o">.</span><span class="n">download_dataset</span><span class="p">(</span><span class="n">dataset_id</span><span class="p">)</span>
+        <span class="n">hosting</span><span class="o">.</span><span class="n">download_dataset</span><span class="p">(</span><span class="n">remote_dataset_id</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">MinariDataset</span><span class="p">(</span><span class="n">data_path</span><span class="p">)</span>
 
     <span class="c1"># Only storage-level errors mean the local copy is incomplete or corrupted, e.g. after an</span>
@@ -1349,13 +1350,13 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="n">download</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"Dataset </span><span class="si">{</span><span class="n">dataset_id</span><span class="si">}</span><span class="s2"> found locally at </span><span class="si">{</span><span class="n">file_path</span><span class="si">}</span><span class="s2"> could not be loaded, it may be incomplete or corrupted: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">. "</span>
-                <span class="sa">f</span><span class="s2">"Use download=True or minari.download_dataset('</span><span class="si">{</span><span class="n">dataset_id</span><span class="si">}</span><span class="s2">', force_download=True) to download it again, "</span>
+                <span class="sa">f</span><span class="s2">"Use download=True or minari.download_dataset('</span><span class="si">{</span><span class="n">remote_dataset_id</span><span class="si">}</span><span class="s2">', force_download=True) to download it again, "</span>
                 <span class="sa">f</span><span class="s2">"or minari.delete_dataset('</span><span class="si">{</span><span class="n">dataset_id</span><span class="si">}</span><span class="s2">') to remove it."</span>
             <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
         <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"Dataset </span><span class="si">{</span><span class="n">dataset_id</span><span class="si">}</span><span class="s2"> found locally at </span><span class="si">{</span><span class="n">file_path</span><span class="si">}</span><span class="s2"> could not be loaded (</span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">). Downloading it again."</span>
         <span class="p">)</span>
-        <span class="n">_redownload_dataset</span><span class="p">(</span><span class="n">dataset_id</span><span class="p">,</span> <span class="n">file_path</span><span class="p">)</span>
+        <span class="n">_redownload_dataset</span><span class="p">(</span><span class="n">remote_dataset_id</span><span class="p">,</span> <span class="n">file_path</span><span class="p">)</span>
         <span class="n">storage</span> <span class="o">=</span> <span class="n">MinariStorage</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">data_path</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">MinariDataset</span><span class="p">(</span><span class="n">storage</span><span class="p">)</span></div>
