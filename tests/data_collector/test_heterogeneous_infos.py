@@ -2,6 +2,7 @@
 
 import copy
 from collections import OrderedDict, defaultdict
+from typing import Any
 
 import gymnasium as gym
 import numpy as np
@@ -242,6 +243,12 @@ class ScriptedInfoEnv(gym.Env):
     def step(self, action):
         info = self.infos.pop(0)
         return np.zeros(1, dtype=np.float32), 1.0, not self.infos, False, info
+
+
+def _info_buffer(infos) -> EpisodeBuffer:
+    """Return a buffer after reset, with a single observation."""
+    observation: Any = np.zeros(1, dtype=np.float32)
+    return EpisodeBuffer(observations=observation, infos=infos)
 
 
 def _collect_episode(collector, num_steps):
@@ -545,7 +552,10 @@ def test_missing_string_after_none_at_reset_names_the_type():
 def test_booleans_mixed_with_numbers(data_format, values):
     env = ScriptedInfoEnv([{"x": value} for value in values])
     with DataCollector(env, record_infos=True, data_format=data_format) as collector:
-        _collect_episode(collector, 2)
+        collector.reset()
+        with pytest.warns(UserWarning, match="'x' change between booleans"):
+            collector.step(0)
+        collector.step(0)
         dataset = collector.create_dataset("mixed-booleans/test-v0")
     np.testing.assert_array_equal(dataset[0].infos["x"], np.array(values, float))
 
@@ -775,23 +785,26 @@ def test_failed_totals_update(data_format, options, error_type, monkeypatch):
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
-def test_interrupt_after_totals_are_saved(data_format, monkeypatch):
-    """An episode counted before an interruption is not written a second time."""
+@pytest.mark.parametrize("error_type", [KeyboardInterrupt, OSError])
+def test_error_after_totals_are_saved(data_format, error_type, monkeypatch):
+    """An episode counted before an error is not written a second time."""
     env = ScriptedInfoEnv(*([[{"x": 1.0}] * 3] * 2))
     update_metadata = MinariStorage.update_metadata
 
-    def save_then_interrupt(self, metadata):
+    def save_then_fail(self, metadata):
         update_metadata(self, metadata)
         if "total_steps" in metadata:
-            raise KeyboardInterrupt
+            raise error_type("interrupted")
 
     with DataCollector(env, record_infos=True, data_format=data_format) as collector:
         collector.reset()
         collector.step(0)
         with monkeypatch.context() as patch:
-            patch.setattr(MinariStorage, "update_metadata", save_then_interrupt)
-            with pytest.raises(KeyboardInterrupt):
+            patch.setattr(MinariStorage, "update_metadata", save_then_fail)
+            with pytest.raises(error_type) as error:
                 collector.step(0)
+        notes = getattr(error.value, "__notes__", [])
+        assert not any("discarded" in note for note in notes)
         _collect_episode(collector, 2)
         dataset = collector.create_dataset("interrupt-after-save/test-v0")
 
@@ -821,14 +834,54 @@ def test_failed_create_dataset_keeps_open_episode(data_format):
     np.testing.assert_array_equal(dataset[0].infos["x"], np.full(4, 2.0))
 
 
-@pytest.mark.parametrize("value", [True, np.int64(3)])
-def test_padding_integers_warns(value):
+@pytest.mark.parametrize(
+    "value, conversion",
+    [(True, "boolean values of 'flag'"), (np.int64(3), "integer values of 'flag'")],
+)
+def test_padding_integers_warns(value, conversion):
     """Storing integers or booleans as float64 to pad them is not silent."""
     buffer = EpisodeBuffer(
         observations=np.zeros(1, dtype=np.float32), infos={"flag": value}
     )
-    with pytest.warns(UserWarning, match="'flag'.*float64"):
+    with pytest.warns(UserWarning, match=f"{conversion} are stored as float64"):
         buffer.add_step_data(_step_data({}))
+
+
+@pytest.mark.parametrize("value", [1.5, np.float32(1.5), np.zeros(2)])
+def test_padding_floats_warns(value):
+    """Floating-point values that are filled with NaN are named in a warning."""
+    buffer = _info_buffer({})
+    with pytest.warns(UserWarning, match="info keys 'a/b' are missing") as record:
+        buffer.add_step_data(_step_data({"a": {"b": value}}))
+    assert "float64" not in str(record[0].message)
+
+
+def test_padding_warning_points_to_the_caller():
+    """The warning names the code that calls `step`, not Minari."""
+    env = ScriptedInfoEnv([{}, {"x": 1.0}])
+    with DataCollector(env, record_infos=True) as collector:
+        collector.reset()
+        with pytest.warns(UserWarning, match="'x' are missing") as record:
+            collector.step(0)
+    assert record[0].filename == __file__
+
+
+def test_no_warning_for_infos_at_every_step(recwarn):
+    buffer = _info_buffer({"a": 1})
+    buffer = buffer.add_step_data(_step_data({"a": 2}))
+    buffer.add_step_data(_step_data({"a": 3}))
+    assert not [w for w in recwarn if "info keys" in str(w.message)]
+
+
+def test_padded_booleans_are_not_mixed_with_numbers(recwarn):
+    """The NaN that fills a missing boolean does not count as another number."""
+    buffer = _info_buffer({})
+    buffer = buffer.add_step_data(_step_data({"done": True}))
+    buffer = buffer.add_step_data(_step_data({}))
+    buffer = buffer.add_step_data(_step_data({"done": False}))
+    assert not [w for w in recwarn if "change between booleans" in str(w.message)]
+    assert buffer.infos is not None
+    np.testing.assert_array_equal(buffer.infos["done"], [NAN, 1.0, NAN, 0.0])
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())

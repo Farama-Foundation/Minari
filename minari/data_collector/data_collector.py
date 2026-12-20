@@ -85,7 +85,8 @@ class DataCollector(gym.Wrapper):
             env (gym.Env): Gymnasium environment. Its wrappers should inherit from `gymnasium.utils.RecordConstructorArgs`, otherwise `MinariDataset.recover_environment` may fail.
             step_data_callback (type[StepDataCallback], optional): Callback class to edit/update step databefore storing to buffer. Defaults to StepDataCallback.
             episode_metadata_callback (type[EpisodeMetadataCallback], optional): Callback class to add custom metadata to episode group in HDF5 file. Defaults to EpisodeMetadataCallback.
-            record_infos (bool, optional): If True, record the info dictionaries from reset and each step. Missing numeric scalars and arrays in these dictionaries and nested dictionaries are filled with NaN. Defaults to False.
+            record_infos (bool, optional): If True, record the info dictionaries from reset and each step. Missing numeric scalars and arrays in these dictionaries and nested dictionaries are filled with NaN, with a warning.
+                Integers and booleans that need padding are stored as float64, and non-numeric values must be present at every step. See the Dataset Standards page for details. Defaults to False.
             observation_space (gym.Space): Observation space of the dataset. The default value is the environment observation space.
             action_space (gym.Space): Action space of the dataset. The default value is the environment action space.
             data_format (str, optional): Data format to store the data in the Minari dataset. If None (defaults), it will use the default format of MinariStorage.
@@ -194,7 +195,7 @@ class DataCollector(gym.Wrapper):
         if not self._record_infos:
             step_data["info"] = {}
         self._buffer = self._buffer.add_step_data(
-            step_data, store_none=self._storage.FORMAT != "hdf5"
+            step_data, store_none=self._storage.CAN_STORE_NONE
         )
 
         if step_data["terminated"] or step_data["truncated"]:
@@ -359,21 +360,21 @@ class DataCollector(gym.Wrapper):
                 buffer.truncations[-1] = True
             try:
                 self._storage.update_episodes([buffer])
-            except Exception as error:
-                error.add_note(
-                    "Minari could not write this episode and discarded it. The "
-                    "episodes that are already stored are kept. Call `reset()` to "
-                    "collect a new episode, or `create_dataset()` to save the stored "
-                    "episodes."
-                )
-                raise
-            except BaseException:
-                # The episode is valid, but the write was interrupted, for example by
-                # Ctrl-C. If the storage already counts it, the write completed.
-                # Otherwise keep the episode, so that the next flush writes it.
+            except BaseException as error:
                 if self._episode_is_stored():
+                    # The error came after the metadata was saved, for example a
+                    # Ctrl-C, so the write completed.
                     self._episode_id += 1
+                elif isinstance(error, Exception):
+                    error.add_note(
+                        "Minari could not write this episode and discarded it. The "
+                        "episodes that are already stored are kept. Call `reset()` to "
+                        "collect a new episode, or `create_dataset()` to save the "
+                        "stored episodes."
+                    )
                 else:
+                    # The episode is valid, but the write was interrupted, for
+                    # example by Ctrl-C. Keep it, so that the next flush writes it.
                     self._buffer = buffer
                 raise
             self._episode_id += 1
@@ -441,18 +442,3 @@ def _copy_containers(info: Any) -> Any:
     if type(info) is tuple:
         return tuple(_copy_containers(value) for value in info)
     return info
-
-
-def _check_infos_same_shape(info_1: dict, info_2: dict):
-    if info_1.keys() != info_2.keys():
-        return False
-    for key in info_1.keys():
-        if type(info_1[key]) is not type(info_2[key]):
-            return False
-        if isinstance(info_1[key], dict):
-            return _check_infos_same_shape(info_1[key], info_2[key])
-        elif isinstance(info_1[key], np.ndarray):
-            return (info_1[key].shape == info_2[key].shape) and (
-                info_1[key].dtype == info_2[key].dtype
-            )
-    return True

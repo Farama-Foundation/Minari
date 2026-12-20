@@ -154,6 +154,7 @@ class ArrowStorage(MinariStorage):
                 if episode_id >= total_episodes and episode_path.exists():
                     # These files are not in the totals, so they are left over from a
                     # failed write. The new episode must not inherit their metadata.
+                    self._warn_leftover_episode(episode_id, str(episode_path))
                     shutil.rmtree(episode_path)
                 if not episode_path.exists():
                     new_episode_paths.append(episode_path)
@@ -210,15 +211,26 @@ class ArrowStorage(MinariStorage):
                     "dataset_size": self.get_size(),
                 }
             )
-        except BaseException:
-            if self._totals_were_saved(total_steps, total_episodes):
+        except BaseException as error:
+            if self._totals_were_saved(total_steps, total_episodes, error):
                 # The interruption came after the metadata was saved, so the
                 # episodes are stored and counted.
                 raise
             # The totals do not include these episodes. This also applies to a
             # KeyboardInterrupt.
+            not_removed = []
             for episode_path in new_episode_paths:
-                shutil.rmtree(episode_path, ignore_errors=True)
+                try:
+                    shutil.rmtree(episode_path)
+                except FileNotFoundError:
+                    pass
+                except Exception as cleanup_error:
+                    not_removed.append(f"{episode_path} ({cleanup_error})")
+            if not_removed:
+                error.add_note(
+                    "Minari could not remove the files of the incomplete episodes: "
+                    + ", ".join(not_removed)
+                )
             raise
 
 

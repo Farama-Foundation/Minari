@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass, field
-from typing import Any, Optional, Union
+from typing import Any, Iterable, Optional, Union
 
 import numpy as np
 
@@ -30,11 +30,11 @@ class EpisodeBuffer:
 
         Keys for numeric scalars or arrays can appear or disappear in the info
         dictionary and its nested dictionaries. Missing values are filled with
-        ``NaN``, and a key whose value is ``None`` counts as missing. Arrays must
-        keep the same shape at every step. Lists, and ``None`` inside tuples, are
-        rejected. Use a
-        ``StepDataCallback`` to convert them to NumPy arrays and to keep dictionary
-        keys inside tuples consistent.
+        ``NaN``, and a key whose value is ``None`` counts as missing. A warning
+        names the padded keys, and the keys that mix booleans and numbers. Arrays
+        must keep the same shape at every step. Lists, and ``None`` inside tuples,
+        are rejected. Use a ``StepDataCallback`` to convert them to NumPy arrays and
+        to keep dictionary keys inside tuples consistent.
 
         If the step is rejected, the data already in the buffer is not changed. The
         rejected step is lost, so do not add later steps of the same episode.
@@ -51,8 +51,8 @@ class EpisodeBuffer:
         Raises:
             ValueError: If the structure of the observation or the action changes, if
                 a missing info can't be filled, if an info contains a list or a tuple
-                with ``None``, or if an info changes structure, shape, or between
-                numeric and non-numeric.
+                with ``None``, or if an info changes its structure or shape, or
+                changes between numeric and non-numeric values.
         """
         try:
             import jax.tree_util as jtu
@@ -83,20 +83,28 @@ class EpisodeBuffer:
         terminated, truncated = step_data["terminated"], step_data["truncated"]
         matched_infos = matched_observations = matched_actions = None
         info, buffered_infos = step_data["info"], self.infos
+        # Key paths of the padded values, mapped to the kind of value that is
+        # converted to float64, or to None if the dtype does not change.
+        padded: dict[str, Optional[str]] = {}
+        mixed: list[str] = []
         if buffered_infos is None:
             # There is no previous info, but the values must still be supported.
             _check_same_structure(info, info, has_series=False)
         else:
             if not _have_same_keys(info, buffered_infos):
                 info, buffered_infos = self._pad_missing_infos(
-                    info, buffered_infos, store_none
+                    info, buffered_infos, store_none, padded
                 )
-            _check_same_structure(info, buffered_infos, has_series=len(self) > 0)
+            _check_same_structure(
+                info, buffered_infos, has_series=len(self) > 0, mixed=mixed
+            )
             matched_infos = _match(info, buffered_infos)
         if self.observations is not None:
             matched_observations = _match(observation, self.observations)
         if self.actions is not None:
             matched_actions = _match(action, self.actions)
+        # Warn only about a step that is accepted.
+        _warn_about_infos(padded, mixed)
 
         if matched_observations is None:
             observations = observation
@@ -130,7 +138,12 @@ class EpisodeBuffer:
         )
 
     def _pad_missing_infos(
-        self, info: Any, buffer: Any, store_none: bool, path: str = ""
+        self,
+        info: Any,
+        buffer: Any,
+        store_none: bool,
+        padded: dict[str, Optional[str]],
+        path: str = "",
     ) -> tuple[Any, Any]:
         """Give the info of a step and the buffered infos the same dictionary keys.
 
@@ -138,7 +151,8 @@ class EpisodeBuffer:
         and a key that the buffer does not know yet gets a ``NaN`` entry for each
         info that is already stored. A key whose value is ``None`` counts as not
         provided, except for a non-numeric scalar that is ``None`` at reset: if
-        ``store_none`` is True, the buffer keeps that ``None``.
+        ``store_none`` is True, the buffer keeps that ``None``. The path of each
+        padded value is added to ``padded``.
         """
         if not (isinstance(info, dict) and isinstance(buffer, dict)):
             return info, buffer
@@ -160,10 +174,11 @@ class EpisodeBuffer:
         for key in [*buffer, *(key for key in info if key not in buffer)]:
             key_path = f"{path}/{key}" if path else str(key)
             if key not in info:
-                info[key] = jtu.tree_map(
-                    lambda value: _missing_like(
+                info[key] = jtu.tree_map_with_path(
+                    lambda leaf_path, value: _missing_like(
                         value[-1] if has_series and is_list(value) else value,
-                        key_path,
+                        _join_key_path(key_path, leaf_path),
+                        padded,
                     ),
                     buffer[key],
                     is_leaf=is_list,
@@ -171,21 +186,23 @@ class EpisodeBuffer:
             elif key in none_at_reset and _is_non_numeric_scalar(info[key]):
                 buffer[key] = None
             elif key not in buffer:
-                missing = jtu.tree_map(
-                    lambda value: _missing_like(value, key_path),
+                missing = jtu.tree_map_with_path(
+                    lambda leaf_path, value: _missing_like(
+                        value, _join_key_path(key_path, leaf_path), padded
+                    ),
                     info[key],
                     is_leaf=is_list,
                 )
                 if has_series:
-                    # One info is stored for each observation, unless the infos
-                    # that are already buffered show a different length.
+                    # Use the length of the buffered series, or one entry per
+                    # observation if there is none yet.
                     series = jtu.tree_leaves(self.infos, is_leaf=is_list)
                     num_entries = len(series[0]) if series else len(self.rewards) + 1
                     missing = jtu.tree_map(lambda value: [value] * num_entries, missing)
                 buffer[key] = missing
             else:
                 info[key], buffer[key] = self._pad_missing_infos(
-                    info[key], buffer[key], store_none, key_path
+                    info[key], buffer[key], store_none, padded, key_path
                 )
 
         return info, buffer
@@ -217,11 +234,14 @@ def _check_same_structure(
     has_series: bool,
     path: str = "",
     in_tuple: bool = False,
+    mixed: Optional[list[str]] = None,
 ) -> None:
     """Check that every value is compatible with the buffered one.
 
-    The structure and the shape must be the same, a value can't change between
+    The structure and the shape must be the same. A value can't change between
     numeric and non-numeric. Lists, and ``None`` inside tuples, are not supported.
+    The path of a value that changes between boolean and another number is added
+    to ``mixed``.
 
     If ``has_series`` is False, the buffer holds the reset info as it is. Otherwise,
     it holds a list with one entry per stored info in place of every value.
@@ -253,6 +273,7 @@ def _check_same_structure(
                     has_series,
                     key_path,
                     in_tuple=in_tuple or isinstance(info, tuple),
+                    mixed=mixed,
                 )
             return
     elif info is None:
@@ -282,6 +303,12 @@ def _check_same_structure(
                     "and non-numeric values. Use a StepDataCallback to give the values "
                     "a fixed type."
                 )
+            if (
+                mixed is not None
+                and previous is not None
+                and _mixes_booleans(info, previous)
+            ):
+                mixed.append(path)
 
     if not same_structure:
         raise ValueError(
@@ -307,24 +334,92 @@ def _is_non_numeric_scalar(value: Any) -> bool:
     return not _is_numeric(value)
 
 
-def _missing_like(value: Any, key_path: str) -> Any:
-    """Return the ``NaN`` filling for a step in which ``value`` is not provided."""
+def _is_boolean(value: Any) -> bool:
+    return np.asarray(value).dtype.kind == "b"
+
+
+def _is_all_nan(value: Any) -> bool:
+    array = np.asarray(value)
+    return array.dtype.kind == "f" and bool(np.isnan(array).all())
+
+
+def _mixes_booleans(value: Any, previous: Any) -> bool:
+    """Check if one value is boolean and the other is another number.
+
+    A ``NaN`` that fills a missing boolean does not count as a number.
+    """
+    if not (_is_numeric(value) and _is_numeric(previous)):
+        return False
+    if _is_all_nan(value) or _is_all_nan(previous):
+        return False
+    return _is_boolean(value) != _is_boolean(previous)
+
+
+def _join_key_path(key_path: str, leaf_path: tuple) -> str:
+    """Add a JAX key path inside the value of ``key_path`` to it."""
+    names = [str(getattr(key, "key", getattr(key, "idx", key))) for key in leaf_path]
+    return "/".join([key_path, *names])
+
+
+def _format_keys(key_paths: Iterable[str]) -> str:
+    return ", ".join(f"'{key_path}'" for key_path in key_paths)
+
+
+def _warn_about_infos(padded: dict[str, Optional[str]], mixed: list[str]):
+    """Warn about info values that are stored differently from how they are given.
+
+    Python shows a warning with the same text only once by default, so a key is
+    named again only if the set of keys changes.
+    """
+    # Point the warning at the code that calls `DataCollector.step`.
+    stacklevel = 4
+    if padded:
+        message = (
+            f"The info keys {_format_keys(sorted(padded))} are missing or None at some "
+            "steps, so Minari fills the missing steps with NaN."
+        )
+        converted = {
+            kind: sorted(key for key, value in padded.items() if value == kind)
+            for kind in ("integer", "boolean")
+        }
+        if converted["integer"]:
+            message += (
+                f" The integer values of {_format_keys(converted['integer'])} are "
+                "stored as float64 in the episodes where they are padded, so integers "
+                "with an absolute value above 2**53 lose precision."
+            )
+        if converted["boolean"]:
+            message += (
+                f" The boolean values of {_format_keys(converted['boolean'])} are "
+                "stored as float64 in the episodes where they are padded. NaN is "
+                "truthy, so check them with np.isnan."
+            )
+        message += (
+            " Minari pads later episodes in the same way, and does not repeat this "
+            "warning for the same keys. Use a StepDataCallback to provide a value at "
+            "every step."
+        )
+        warnings.warn(message, UserWarning, stacklevel=stacklevel)
+    if mixed:
+        warnings.warn(
+            f"The info keys {_format_keys(sorted(set(mixed)))} change between "
+            "booleans and other numbers, so Minari stores them as numbers: True is 1 "
+            "and False is 0. Use a StepDataCallback to give the values a fixed type.",
+            UserWarning,
+            stacklevel=stacklevel,
+        )
+
+
+def _missing_like(value: Any, key_path: str, padded: dict[str, Optional[str]]) -> Any:
+    """Return the ``NaN`` filling for a step in which ``value`` is not provided.
+
+    The path of the value is added to ``padded``.
+    """
     # A list is buffered element by element, so it can't be filled as one value.
     dtype = np.dtype(object) if isinstance(value, list) else np.asarray(value).dtype
     if dtype.kind in "biu":
         # Integers and booleans can't hold NaN.
-        if dtype.kind == "b":
-            kind, caveat = "boolean", "NaN is truthy, so check it with np.isnan"
-        else:
-            kind, caveat = "integer", "integers above 2**53 lose precision"
-        warnings.warn(
-            f"The info key '{key_path}' is missing or None at some steps, so its "
-            f"{kind} values are stored as float64 with NaN for the missing steps "
-            f"in this episode, and {caveat}. Use a StepDataCallback to provide a "
-            "value at every step.",
-            UserWarning,
-            stacklevel=2,
-        )
+        padded[key_path] = "boolean" if dtype.kind == "b" else "integer"
         dtype = np.dtype(np.float64)
     elif dtype.kind not in "fc":
         value_type = type(value).__name__
@@ -339,5 +434,7 @@ def _missing_like(value: Any, key_path: str) -> Any:
             "scalars and numeric NumPy arrays can be missing at some steps. Use a "
             f"StepDataCallback to {hint}."
         )
+    else:
+        padded.setdefault(key_path, None)
     missing = np.full(np.shape(value), np.nan, dtype=dtype)
     return missing if isinstance(value, np.ndarray) else missing[()]

@@ -26,6 +26,7 @@ _MAIN_FILE_NAME = "main_data.hdf5"
 
 class HDF5Storage(MinariStorage):
     FORMAT = "hdf5"
+    CAN_STORE_NONE = False
 
     def __init__(
         self,
@@ -174,6 +175,9 @@ class HDF5Storage(MinariStorage):
                         # This group is not in the totals, so it is left over from a
                         # failed write or a crash. The new episode must not be
                         # appended to it.
+                        self._warn_leftover_episode(
+                            episode_id, f"group '{episode_name}' of {self._file_path}"
+                        )
                         del file[episode_name]
                     if episode_name not in file:
                         new_episodes.append(episode_name)
@@ -189,7 +193,7 @@ class HDF5Storage(MinariStorage):
                 }
             )
         except BaseException as error:
-            if self._totals_were_saved(total_steps, total_episodes):
+            if self._totals_were_saved(total_steps, total_episodes, error):
                 # The interruption came after the metadata was saved, so the
                 # episodes are stored and counted.
                 raise
