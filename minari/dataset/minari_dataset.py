@@ -249,6 +249,26 @@ class MinariDataset:
         filtered_indices = self.episode_indices[list(mask)]
         return MinariDataset(self.storage, episode_indices=filtered_indices)
 
+    def filter_episodes_by_metadata(
+        self, condition: Callable[[dict], bool]
+    ) -> MinariDataset:
+        """Select episodes using stored statistics or custom episode metadata.
+
+        Only metadata for episodes in this view is read. For conditions that need
+        observations, actions, or individual rewards, use :meth:`filter_episodes`.
+
+        Args:
+            condition: Predicate on the metadata dictionary for one episode.
+        """
+        metadata = self.iterate_episode_metadata()
+        try:
+            mask = np.fromiter(map(condition, metadata), dtype=bool)
+        finally:
+            close = getattr(metadata, "close", None)
+            if close is not None:
+                close()
+        return MinariDataset(self.storage, episode_indices=self.episode_indices[mask])
+
     def sample_episodes(self, n_episodes: int) -> Iterable[EpisodeData]:
         """Sample n number of episodes from the dataset.
 
@@ -277,6 +297,26 @@ class MinariDataset:
         assert episode_indices is not None
         episodes_data = self.storage.get_episodes(episode_indices)
         return map(lambda data: EpisodeData(**data), episodes_data)
+
+    def iterate_episode_metadata(
+        self, episode_indices: Iterable[int] | None = None
+    ) -> Iterator[dict]:
+        """Iterate over the metadata of episodes from the dataset.
+
+        Observations, actions and rewards are not loaded. Every episode has the keys
+        ``id`` and ``total_steps``. Other keys, such as ``rewards_sum`` or those of a
+        custom `EpisodeMetadataCallback`, can be missing for some or all episodes.
+
+        Args:
+            episode_indices (Optional[Iterable[int]], optional): episode indices to iterate over.
+                Defaults to the episodes of this dataset, in the order of `episode_indices`.
+        """
+        if episode_indices is None:
+            assert self.episode_indices is not None
+            episode_indices = self.episode_indices
+
+        assert episode_indices is not None
+        return iter(self.storage.get_episode_metadata(episode_indices))
 
     def update_dataset_from_buffer(self, buffer: List[EpisodeBuffer]):
         """Additional data can be added to the Minari Dataset from a list of episode dictionary buffers.
@@ -310,8 +350,7 @@ class MinariDataset:
         """Total episodes steps in the Minari dataset."""
         if self._total_steps is None:
             self._total_steps = 0
-            metadatas = self.storage.get_episode_metadata(self.episode_indices)
-            for m in metadatas:
+            for m in self.iterate_episode_metadata():
                 self._total_steps += m["total_steps"]
         return int(self._total_steps)
 

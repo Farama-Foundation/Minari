@@ -15,12 +15,14 @@
 # sys.path.insert(0, os.path.abspath('.'))
 
 # -- Project information -----------------------------------------------------
-import glob
 import os
 import re
 import shutil
+from pathlib import Path
 
 import sphinx_gallery.gen_rst
+from docutils import nodes
+from sphinx.util.osutil import relative_uri
 
 import minari
 
@@ -147,10 +149,9 @@ sphinx_gallery_conf = {
 sphinx_github_changelog_token = os.environ.get("SPHINX_GITHUB_CHANGELOG_TOKEN")
 
 
-def move_404(app, _):
-    if app.builder.name != "dirhtml":
+def move_404(app, exception):
+    if exception is not None or app.builder.name != "dirhtml":
         return
-
     src = app.outdir.joinpath("404/index.html")
     dst = app.outdir.joinpath("404.html")
     shutil.move(src, dst)
@@ -163,14 +164,48 @@ def move_404(app, _):
         fp.write(content)
 
 
-def move_dataset_gifs(app, _):
-    if app.builder.name != "dirhtml":
+def link_dataset_gifs(app, doctree, docname):
+    """Point dataset pages at the GIFs published by copy_dataset_gifs.
+
+    Sphinx would otherwise also copy every GIF to _images.
+    """
+    if app.builder.name not in ("html", "dirhtml"):
+        return
+    page_uri = app.builder.get_target_uri(docname)
+    for image in doctree.findall(nodes.image):
+        uri = image["uri"]
+        if uri.startswith("datasets/") and uri.endswith(".gif"):
+            image["uri"] = relative_uri(page_uri, uri)
+            # Sphinx leaves images with a "?" candidate where they are.
+            image["candidates"] = {"?": ""}
+
+
+def copy_dataset_gifs(app, exception):
+    """Publish GIFs at stable URLs, which later builds use as a cache."""
+    if exception is not None or app.builder.name not in ("html", "dirhtml"):
+        return
+    srcdir = Path(app.srcdir)
+    for gif_path in srcdir.joinpath("datasets").rglob("*.gif"):
+        destination = Path(app.outdir) / gif_path.relative_to(srcdir)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(gif_path, destination)
+
+
+def refresh_dataset_links(app, docname, source):
+    # Published dataset metadata still points to the previous docs and script paths.
+    if not docname.startswith("datasets/"):
         return
 
-    gif_pathname = app.srcdir.joinpath("datasets", "**", "*.gif")
-    for file in list(glob.glob(str(gif_pathname), recursive=True)):
-        dest_path = app.outdir + file[len(app.srcdir) :]
-        shutil.copy(file, dest_path)
+    old = "https://metaworld.farama.org/usage/basic_usage/"
+    new = "https://metaworld.farama.org/benchmark/expert_trajectories/"
+    for anchor in ("using-expert-policies", "generate-data-with-expert-policies"):
+        source[0] = source[0].replace(f"{old}#{anchor}", f"{new}#using-expert-policies")
+
+    repo = "https://github.com/Farama-Foundation/minari-dataset-generation-scripts"
+    source[0] = source[0].replace(
+        f"{repo}/tree/main/scripts/MuJoCo/Ant/expert_dataset.py",
+        f"{repo}/blob/main/scripts/mujoco/ant-expert/expert_dataset.py",
+    )
 
 
 def add_agent_links(app, pagename, templatename, context, doctree):
@@ -198,15 +233,23 @@ def add_agent_links(app, pagename, templatename, context, doctree):
 
 
 def setup(app):
+    app.connect("source-read", refresh_dataset_links)
     app.connect("build-finished", move_404)
     app.connect("build-finished", move_dataset_gifs)
     app.connect("html-page-context", add_agent_links)
+    app.connect("doctree-resolved", link_dataset_gifs)
+    app.connect("build-finished", copy_dataset_gifs)
 
 
 # -- Link check (`python docs/_scripts/linkcheck.py`) ---------------------------
 
 linkcheck_timeout = 30
 linkcheck_retries = 2
+# Towards Data Science returns HTTP 403 to linkcheck for this AntMaze citation.
+linkcheck_ignore = [
+    r"https://towardsdatascience\.com/fundamental-iterative-methods-of-"
+    r"reinforcement-learning-df8ff078652a$",
+]
 # GitHub renders line and heading anchors with JavaScript, so they can't be checked;
 # pytorch.org/docs/stable/ is a redirect page without the anchors
 linkcheck_anchors_ignore_for_url = [r"https://github\.com/", r"https://pytorch\.org/"]

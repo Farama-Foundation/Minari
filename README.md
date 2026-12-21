@@ -1,4 +1,4 @@
-[![Python](https://img.shields.io/pypi/pyversions/minari.svg)](https://badge.fury.io/py/minari)
+[![Python](https://img.shields.io/pypi/pyversions/minari.svg)](https://pypi.org/project/minari/)
 [![build](https://github.com/Farama-Foundation/Minari/actions/workflows/build.yml/badge.svg)](https://github.com/Farama-Foundation/Minari/actions)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit&logoColor=white)](https://pre-commit.com/)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
@@ -121,16 +121,14 @@ For other examples, see [Basic Usage](https://minari.farama.org/main/content/bas
 If you use Minari, please consider citing it:
 
 ```
-@software{minari,
-	author = {Younis, Omar G. and Perez-Vicente, Rodrigo and Balis, John U. and Dudley, Will and Davey, Alex and Terry, Jordan K},
-	doi = {10.5281/zenodo.13767625},
-	month = sep,
-	publisher = {Zenodo},
-	title = {Minari},
-	url = {https://doi.org/10.5281/zenodo.13767625},
-	version = {0.5.0},
-	year = 2024,
-	bdsk-url-1 = {https://doi.org/10.5281/zenodo.13767625}
+@misc{younis2026minariinfrastructurecollaborativereinforcement,
+      title={Minari: Infrastructure for Collaborative Reinforcement Learning Datasets},
+      author={Omar G. Younis and Rodrigo Perez-Vicente and John U. Balis and Alex Davey and Will Dudley and Jordan K. Terry},
+      year={2026},
+      eprint={2611.18644},
+      archivePrefix={arXiv},
+      primaryClass={cs.LG},
+      url={https://arxiv.org/abs/2611.18644},
 }
 ```
 
