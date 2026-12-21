@@ -438,9 +438,9 @@ def check_env_recovery_with_subset_spaces(
     recovered_env = dataset.recover_environment()
 
     # Check that environment spec is the same
-    assert (
-        recovered_env.spec == gymnasium_environment.spec
-    ), f"recovered_env spec: {recovered_env.spec}\noriginal spec: {gymnasium_environment.spec}"
+    assert recovered_env.spec == gymnasium_environment.spec, (
+        f"recovered_env spec: {recovered_env.spec}\noriginal spec: {gymnasium_environment.spec}"
+    )
 
     # Check that action/observation spaces are the same
     assert data_equivalence(
@@ -468,9 +468,9 @@ def check_env_recovery(
     recovered_env = dataset.recover_environment()
 
     # Check that environment spec is the same
-    assert (
-        recovered_env.spec == gymnasium_environment.spec
-    ), f"recovered_env spec: {recovered_env.spec}\noriginal spec: {gymnasium_environment.spec}"
+    assert recovered_env.spec == gymnasium_environment.spec, (
+        f"recovered_env spec: {recovered_env.spec}\noriginal spec: {gymnasium_environment.spec}"
+    )
 
     # Check that action/observation spaces are the same
     assert data_equivalence(
@@ -490,9 +490,9 @@ def check_env_recovery(
         recovered_eval_env = dataset.recover_environment(eval_env=True)
 
         # Check that evaluation environment spec is the same
-        assert (
-            recovered_eval_env.spec == evaluation_environment.spec
-        ), f"recovered_eval_env spec: {recovered_eval_env.spec}\noriginal spec: {evaluation_environment}"
+        assert recovered_eval_env.spec == evaluation_environment.spec, (
+            f"recovered_eval_env spec: {recovered_eval_env.spec}\noriginal spec: {evaluation_environment}"
+        )
 
 
 def check_data_integrity(dataset: MinariDataset, episode_indices: List[int]):
@@ -504,9 +504,9 @@ def check_data_integrity(dataset: MinariDataset, episode_indices: List[int]):
     """
     episodes = list(dataset.iterate_episodes(episode_indices))
     # verify we have the right number of episodes, available at the right indices
-    assert dataset.total_episodes == len(
-        episodes
-    ), f"{dataset.total_episodes} != {len(episodes)}"
+    assert dataset.total_episodes == len(episodes), (
+        f"{dataset.total_episodes} != {len(episodes)}"
+    )
     total_steps = 0
 
     observation_space = dataset.observation_space
@@ -566,9 +566,9 @@ def _reconstuct_obs_or_action_at_index_recursive(
             ]
         )
     else:
-        assert isinstance(
-            data, (np.ndarray, List)
-        ), "error, invalid observation or action structure"
+        assert isinstance(data, (np.ndarray, List)), (
+            "error, invalid observation or action structure"
+        )
         return data[index]
 
 
@@ -614,7 +614,7 @@ def create_dummy_dataset_with_collecter_env_helper(
     # Step the environment, DataCollector wrapper will do the data collection job
     env.reset(seed=42)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
         while not terminated and not truncated:
@@ -700,7 +700,7 @@ def get_sample_buffer_for_dataset_from_env(env: gym.Env, num_episodes: int = 10)
     observation, _ = env.reset(seed=seed)
     episode_buffer = EpisodeBuffer(observations=observation, seed=seed)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
 

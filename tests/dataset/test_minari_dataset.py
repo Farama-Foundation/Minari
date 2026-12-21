@@ -76,7 +76,7 @@ def test_update_dataset_from_collector_env(
     # Step the environment, DataCollector wrapper will do the data collection job
     env.reset(seed=42)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
         while not terminated and not truncated:
@@ -133,7 +133,7 @@ def test_filter_episodes_and_subsequent_updates(
     check_env_recovery(env.env, filtered_dataset)
 
     env.reset(seed=42)
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
         while not terminated and not truncated:
@@ -185,7 +185,7 @@ def test_filter_episodes_and_subsequent_updates(
     observation, _ = env.reset(seed=seed)
     episode_buffer = EpisodeBuffer(observations=observation, seed=seed)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
 
@@ -346,7 +346,7 @@ def test_update_dataset_from_buffer(
     observation, _ = env.reset(seed=seed)
     episode_buffer = EpisodeBuffer(observations=observation, seed=seed)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
 
@@ -397,9 +397,7 @@ def test_missing_env_module(data_format):
     path = os.path.join(dataset.storage.data_path, METADATA_FILE_NAME)
     with open(path) as file:
         metadata = json.load(file)
-    metadata[
-        "env_spec"
-    ] = r"""{
+    metadata["env_spec"] = r"""{
         "id": "DummyEnv-v0",
         "entry_point": "dummymodule:dummyenv",
         "reward_threshold": null,

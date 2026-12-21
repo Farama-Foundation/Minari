@@ -39,7 +39,7 @@ def test_generate_dataset_with_collector_env(dataset_id, env_id, register_dummy_
     env = DataCollector(env, record_infos=True)
     num_episodes = 10
     env.reset(seed=42)
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         done = False
         while not done:
             action = env.action_space.sample()
@@ -114,7 +114,7 @@ def test_record_infos_collector_env(info_override, register_dummy_envs):
 
     _, info_sample = env.reset(seed=42)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
         while not terminated and not truncated:
@@ -174,7 +174,7 @@ def test_generate_dataset_with_external_buffer(
     observation, _ = env.reset(seed=seed)
     episode_buffer = EpisodeBuffer(observations=observation, seed=seed)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
 

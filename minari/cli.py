@@ -32,7 +32,6 @@ def _version_callback(value: bool):
 
 
 class TableTree:
-
     def __init__(
         self,
         name: Optional[str] = None,

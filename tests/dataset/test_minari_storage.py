@@ -503,7 +503,7 @@ def test_minari_get_dataset_size_from_collector_env(
     # Step the environment, DataCollector wrapper will do the data collection job
     env.reset(seed=42)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         done = False
         while not done:
             action = env.action_space.sample()  # User-defined policy function
@@ -555,7 +555,7 @@ def test_minari_get_dataset_size_from_buffer(
     observation, _ = env.reset(seed=seed, options=options)
     episode_buffer = EpisodeBuffer(observations=observation, seed=seed, options=options)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
 

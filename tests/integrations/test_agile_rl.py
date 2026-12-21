@@ -33,10 +33,7 @@ def create_and_destroy_minari_dataset(dataset_id):
 
 
 def test_agile_create_dataset(dataset_id):
-    """
-    Tests that the AgileRL MinariToAgileDataset method works as expected.
-    """
-
+    """Tests that the AgileRL MinariToAgileDataset method works as expected."""
     dataset = minari_to_agile_dataset(dataset_id)
 
     assert isinstance(dataset, h5py.File)
@@ -58,10 +55,7 @@ def test_agile_create_dataset(dataset_id):
 
 
 def test_agile_create_buffer(dataset_id):
-    """
-    Tests that the AgileRL MinariToAgileBuffer method works as expected.
-    """
-
+    """Tests that the AgileRL MinariToAgileBuffer method works as expected."""
     field_names = ["state", "action", "reward", "next_state", "done"]
     memory = ReplayBuffer(memory_size=10000, field_names=field_names, device="cpu")
 

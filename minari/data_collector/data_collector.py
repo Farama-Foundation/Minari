@@ -326,7 +326,9 @@ class DataCollector(gym.Wrapper):
         self._buffer = None
 
     def _save_to_disk(
-        self, path: str | os.PathLike, dataset_metadata: Dict[str, Any] = {}
+        self,
+        path: str | os.PathLike,
+        dataset_metadata: Dict[str, Any] = {},  # noqa: B006
     ):
         """Save all in-memory buffer data and move temporary files to a permanent location in disk.
 
@@ -336,15 +338,15 @@ class DataCollector(gym.Wrapper):
         """
         self._flush_to_storage()
 
-        assert (
-            "observation_space" not in dataset_metadata.keys()
-        ), "'observation_space' is not allowed as an optional key."
-        assert (
-            "action_space" not in dataset_metadata.keys()
-        ), "'action_space' is not allowed as an optional key."
-        assert (
-            "env_spec" not in dataset_metadata.keys()
-        ), "'env_spec' is not allowed as an optional key."
+        assert "observation_space" not in dataset_metadata.keys(), (
+            "'observation_space' is not allowed as an optional key."
+        )
+        assert "action_space" not in dataset_metadata.keys(), (
+            "'action_space' is not allowed as an optional key."
+        )
+        assert "env_spec" not in dataset_metadata.keys(), (
+            "'env_spec' is not allowed as an optional key."
+        )
         self._storage.update_metadata(dataset_metadata)
 
         episode_metadata = self._storage.apply(self._episode_metadata_callback)
