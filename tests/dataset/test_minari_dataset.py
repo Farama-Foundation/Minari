@@ -433,6 +433,16 @@ def test_parse_gen_dataset_id_inverse_forward(dataset_id):
 
 
 @pytest.mark.parametrize(
+    "dataset_id",
+    ["cartpole/test", "cartpole/test-v", "namespace/cartpole/test-v"],
+)
+def test_parse_dataset_id_missing_version(dataset_id):
+    """A missing version is reported as a malformed ID rather than as int(None)."""
+    with pytest.raises(ValueError, match="Malformed dataset ID"):
+        parse_dataset_id(dataset_id)
+
+
+@pytest.mark.parametrize(
     "namespace, dataset_name, version",
     [
         (None, "human", 0),
