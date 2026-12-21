@@ -34,7 +34,7 @@ def parse_dataset_id(dataset_id: str) -> tuple[str | None, str, int]:
     Returns:
         A tuple of namespace, dataset name and version number
     Raises:
-        Error: If the dataset id is not valid dataset regex
+        ValueError: If the dataset id is not valid dataset regex
     """
     match = DATASET_ID_RE.fullmatch(dataset_id)
     if not match:
@@ -42,6 +42,11 @@ def parse_dataset_id(dataset_id: str) -> tuple[str | None, str, int]:
             f"Malformed dataset ID: {dataset_id}. (IDs must be of the form (namespace/)(dataset_name)-v(version). The namespace is optional.)"
         )
     namespace, dataset_name, version = match.group("namespace", "dataset", "version")
+
+    if version is None:
+        raise ValueError(
+            f"Malformed dataset ID: {dataset_id}. (IDs must be of the form (namespace/)(dataset_name)-v(version). The namespace is optional.)"
+        )
 
     version = int(version)
 
