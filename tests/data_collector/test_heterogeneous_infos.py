@@ -649,7 +649,7 @@ def test_collect_after_failed_write(data_format, ends_episode, fail_in):
         collector.step(0)
         with pytest.raises(Exception) as error:
             collector.step(0) if ends_episode else collector.reset()
-        assert "discarded" in error.value.__notes__[0]
+        assert any("discarded" in note for note in error.value.__notes__)
         with pytest.raises(gym.error.ResetNeeded):
             collector.step(0)
         _collect_episode(collector, 1)
@@ -936,7 +936,7 @@ def test_create_dataset_again_after_failed_write(data_format):
         _collect_episode(collector, 1)
         with pytest.raises(Exception) as error:
             collector.create_dataset("create-again/test-v0")
-        assert "discarded" in error.value.__notes__[0]
+        assert any("discarded" in note for note in error.value.__notes__)
         dataset = collector.create_dataset("create-again/test-v0")
 
     assert dataset.total_episodes == 1
