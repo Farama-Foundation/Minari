@@ -14,6 +14,7 @@ from minari import DataCollector
 from minari.data_collector.callbacks.step_callback import StepData
 from minari.data_collector.episode_buffer import EpisodeBuffer
 from minari.dataset._storages import get_storage_keys
+from minari.dataset.episode_data import EpisodeData
 from minari.dataset.minari_storage import MinariStorage
 from tests.common import (
     ImageSpace,
@@ -712,6 +713,35 @@ def test_scalar_and_1d_ndarray_infos_round_trip_and_copy(tmp_path, data_format):
     target.update_from_storage(source)
     copied_ep = next(iter(target.get_episodes([0])))
     np.testing.assert_equal(copied_ep["infos"], expected_infos)
+
+
+@pytest.mark.parametrize("source_format", get_storage_keys())
+@pytest.mark.parametrize("target_format", get_storage_keys())
+def test_episode_without_infos(tmp_path, source_format, target_format):
+    """Episodes stored without infos are read, printed and copied with empty infos."""
+    observation_space = spaces.Box(-1, 1, shape=(2,), dtype=np.float32)
+    action_space = spaces.Discrete(2)
+    source, target = (
+        MinariStorage.new(
+            tmp_path / name, observation_space, action_space, data_format=data_format
+        )
+        for name, data_format in (("source", source_format), ("target", target_format))
+    )
+    buffer = EpisodeBuffer(
+        observations=np.zeros((3, 2), dtype=np.float32),
+        actions=np.array([0, 1]),
+        rewards=np.array([1.0, 2.0]),
+        terminations=np.array([False, True]),
+        truncations=np.array([False, False]),
+    )
+    assert buffer.infos is None
+    source.update_episodes([buffer])
+    target.update_from_storage(source)
+
+    for storage in (source, target):
+        episode = next(iter(storage.get_episodes([0])))
+        assert episode["infos"] == {}
+        assert "infos=dict with the following keys: []" in repr(EpisodeData(**episode))
 
 
 def test_arrow_decode_info_empty_shape_metadata():
