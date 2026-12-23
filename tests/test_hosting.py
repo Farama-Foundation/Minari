@@ -1,7 +1,8 @@
-from typing import Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 import pytest
 
+import minari
 from minari.storage import hosting
 
 
@@ -91,6 +92,52 @@ def test_list_remote_datasets_all_versions(patch_cloud_storage):
     remote_datasets = hosting.list_remote_datasets()
 
     assert set(remote_datasets.keys()) == set(dataset_ids)
+
+
+@pytest.mark.parametrize(
+    "versions,dataset_id,match",
+    [
+        (
+            {"maze-v1": "0.3.0", "maze-dense-v1": minari.__version__},
+            "maze-v1",
+            "Couldn't find any compatible version of dataset maze ",
+        ),
+        (
+            {"maze-v1": minari.__version__, "maze-dense-v2": minari.__version__},
+            "maze-v2",
+            "latest compatible version of this dataset: maze-v1$",
+        ),
+        (
+            {
+                "maze-v1": "0.3.0",
+                "maze-dense-v1": minari.__version__,
+                "maze-notes": None,  # an id without a version, not a Minari dataset
+            },
+            "maze-v1",
+            "Couldn't find any compatible version of dataset maze ",
+        ),
+    ],
+)
+def test_download_dataset_ignores_versions_of_other_datasets(
+    monkeypatch, versions: Dict[str, Optional[str]], dataset_id: str, match: str
+):
+    """`maze-dense` shares the prefix of `maze`, but is another dataset."""
+
+    class VersionedCloudStorage(FakeCloudStorage):
+        def get_dataset_metadata(self, dataset_id: str) -> dict:
+            return {"minari_version": versions[dataset_id]}
+
+        def download_dataset(self, dataset_id: str, path) -> None:
+            raise AssertionError(f"downloaded {dataset_id}")
+
+    monkeypatch.setattr(
+        hosting,
+        "get_cloud_storage",
+        lambda **_: VersionedCloudStorage(list(versions)),
+    )
+
+    with pytest.raises(ValueError, match=match):
+        hosting.download_dataset(dataset_id)
 
 
 @pytest.mark.parametrize("latest_version", [True, False])
