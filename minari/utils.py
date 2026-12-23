@@ -113,6 +113,33 @@ class RandomPolicy:
         return self.action_space.sample()
 
 
+def _get_common_evaluation_metadata(datasets: List[MinariDataset]) -> Dict[str, Any]:
+    """Return the evaluation env spec and reference scores that all datasets share."""
+    keys = ["eval_env_spec", "ref_min_score", "ref_max_score"]
+    metadata = [dataset.storage.metadata for dataset in datasets]
+    eval_env_specs = [dataset._eval_env_spec for dataset in datasets]
+    if any(spec != eval_env_specs[0] for spec in eval_env_specs):
+        # reference scores only apply to the environment they were measured in
+        different = keys
+    else:
+        different = [
+            key
+            for key in keys[1:]
+            if any(data.get(key) != metadata[0].get(key) for data in metadata)
+        ]
+    if different:
+        warnings.warn(
+            "The datasets to combine have different evaluation environments or "
+            f"reference scores. The combined dataset does not store {different}.",
+            stacklevel=3,
+        )
+    return {
+        key: metadata[0][key]
+        for key in keys
+        if key not in different and metadata[0].get(key) is not None
+    }
+
+
 def combine_datasets(datasets_to_combine: List[MinariDataset], new_dataset_id: str):
     """Combine a group of MinariDataset in to a single dataset with its own name id.
 
@@ -125,6 +152,9 @@ def combine_datasets(datasets_to_combine: List[MinariDataset], new_dataset_id: s
     and JPEG-encoded again, which adds further compression loss.
     All datasets must have equal observation and action spaces, including when
     no environment spec is stored.
+    The evaluation environment spec and the reference scores are kept if they are
+    the same in all datasets. Otherwise they are left out with a warning. If the
+    evaluation environments differ, the reference scores are left out too.
 
     Args:
         datasets_to_combine (list[MinariDataset]): list of datasets to be combined
@@ -134,6 +164,7 @@ def combine_datasets(datasets_to_combine: List[MinariDataset], new_dataset_id: s
         combined_dataset (MinariDataset): the resulting MinariDataset
     """
     combined_dataset_env_spec = validate_datasets_to_combine(datasets_to_combine)
+    evaluation_metadata = _get_common_evaluation_metadata(datasets_to_combine)
 
     namespace = parse_dataset_id(new_dataset_id)[0]
     if namespace is not None and namespace not in list_local_namespaces():
@@ -159,6 +190,7 @@ def combine_datasets(datasets_to_combine: List[MinariDataset], new_dataset_id: s
                 dataset.spec.dataset_id for dataset in datasets_to_combine
             ],
             "minari_version": __version__,
+            **evaluation_metadata,
         }
     )
 
