@@ -395,7 +395,7 @@ class MinariStorage(ABC):
         datasize = 0
         if self.data_path.exists():
             for filename in self.data_path.glob("**/*"):
-                st_size = self.data_path.joinpath(filename).stat().st_size
+                st_size = filename.stat().st_size
                 datasize += st_size / 1000000
 
         return np.round(datasize, 1)
