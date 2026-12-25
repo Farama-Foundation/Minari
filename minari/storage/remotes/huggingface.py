@@ -126,8 +126,9 @@ class HuggingFaceStorage(CloudStorage):
                         filename=f"data/{METADATA_FILE_NAME}",
                         repo_type="dataset",
                     )
-                    if group_info.id.startswith(prefix):
-                        yield group_info.id
+                    dataset_id = group_info.id.split("/", 1)[1]
+                    if dataset_id.startswith(prefix):
+                        yield dataset_id
                 except Exception:
                     warnings.warn(f"Skipping {group_info.id} as it is malformed.")
             else:
