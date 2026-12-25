@@ -200,6 +200,76 @@ def test_add_episodes(tmp_dataset_dir, data_format, observation_space):
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize(
+    "space,values",
+    [
+        (spaces.Box(-9, 9, (2,), np.float64), np.float32([[0, 0.5], [1, -0.5]])),
+        (spaces.Box(-9, 9, (2,), np.float32), np.float16([[0, np.nan], [1, -0.5]])),
+        (spaces.Box(-9, 9, (2,), np.float64), np.int64([[0, 5], [1, -5]])),
+        (spaces.MultiDiscrete([5, 5]), np.int32([[0, 4], [1, 3]])),
+        (spaces.MultiBinary(2), np.bool_([[True, False], [True, True]])),
+        (spaces.MultiBinary(2), np.int64([[1, 0], [1, 1]])),
+    ],
+)
+def test_values_with_another_dtype_than_the_space(
+    tmp_dataset_dir, data_format, space, values
+):
+    """Values that the dtype of the space can hold are stored, whatever their own dtype."""
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=spaces.Dict({"key": space}),
+        action_space=space,
+        data_format=data_format,
+    )
+    storage.update_episodes(
+        [
+            EpisodeBuffer(
+                observations={"key": list(values)},
+                actions=list(values[:1]),
+                rewards=[1.0],
+                terminations=[True],
+                truncations=[False],
+            )
+        ]
+    )
+
+    (episode,) = storage.get_episodes([0])
+
+    np.testing.assert_array_equal(episode["observations"]["key"], values)
+    np.testing.assert_array_equal(episode["actions"], values[:1])
+    if data_format != "hdf5":  # HDF5 keeps the dtype of the values
+        assert episode["observations"]["key"].dtype == space.dtype
+        assert episode["actions"].dtype == space.dtype
+
+
+@pytest.mark.parametrize("data_format", ["arrow", "parquet"])
+@pytest.mark.parametrize(
+    "dtype,value",
+    [(np.uint8, 0.5), (np.float32, 0.1), (np.float32, 1e300), (np.bool_, 2)],
+)
+def test_values_that_do_not_fit_the_space_dtype_are_rejected(
+    tmp_dataset_dir, data_format, dtype, value
+):
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=spaces.Box(0, 1, (1,), dtype),
+        action_space=spaces.Discrete(2),
+        data_format=data_format,
+    )
+    buffer = EpisodeBuffer(
+        observations=[np.array([0]), np.array([value])],
+        actions=[0],
+        rewards=[1.0],
+        terminations=[True],
+        truncations=[False],
+    )
+
+    with pytest.raises(ValueError):
+        storage.update_episodes([buffer])
+    assert storage.total_episodes == 0
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
 def test_add_episodes_with_nested_infos(tmp_dataset_dir, data_format):
     action_space = spaces.Box(-1, 1, shape=(10,))
     observation_space = spaces.Box(-1, 1, shape=(3,))
