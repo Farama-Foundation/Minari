@@ -341,6 +341,8 @@ minari list local
 The output dataset can use a different namespace from the inputs. For example, combining into ``benchmarks/door/all-v0`` creates the local ``benchmarks`` and ``benchmarks/door`` namespaces if they are missing.
 
 :func:`minari.combine_datasets` also accepts datasets returned by :func:`minari.MinariDataset.filter_episodes` or :func:`minari.split_dataset`. In this case, only the selected episodes are copied. Episodes keep their order within each input dataset and receive consecutive IDs in the combined dataset. An empty input dataset contributes no episodes.
+
+The evaluation environment and the reference scores are kept if they are the same in all input datasets. Otherwise they are left out of the combined dataset with a warning. If the evaluation environments differ, the reference scores are left out too.
 ```
 
 ```python
