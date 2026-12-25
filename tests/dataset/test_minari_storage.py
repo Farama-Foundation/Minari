@@ -428,6 +428,52 @@ def test_non_rgb_images_stored_raw(tmp_dataset_dir, data_format, channels):
     assert np.array_equal(storage_ep["observations"], episodes[0].observations)
 
 
+@pytest.mark.parametrize("data_format", ["arrow", "hdf5"])
+@pytest.mark.parametrize(
+    "minari_version, jpeg_encoding",
+    [("0.4.3", False), ("0.5.2", False), ("0.5.3", True)],
+)
+def test_read_dataset_without_jpeg_encoding_key(
+    tmp_dataset_dir, data_format, minari_version, jpeg_encoding
+):
+    # Minari 0.5.3 stores images as JPEG and older versions as raw arrays,
+    # but neither writes "jpeg_encoding" to the metadata.
+    observation_space = spaces.Box(0, 255, shape=(32, 32, 3), dtype=np.uint8)
+    action_space = spaces.Discrete(2)
+    observations = np.random.randint(0, 256, size=(6, 32, 32, 3), dtype=np.uint8)
+    episode = EpisodeBuffer(
+        observations=observations,
+        actions=np.zeros(5, dtype=np.int64),
+        rewards=[0.0] * 5,
+        terminations=[False] * 4 + [True],
+        truncations=[False] * 5,
+        infos={},
+    )
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=observation_space,
+        action_space=action_space,
+        data_format=data_format,
+        jpeg_encoding=jpeg_encoding,
+    )
+    storage.update_episodes([episode])
+
+    metadata_path = os.path.join(tmp_dataset_dir, "metadata.json")
+    with open(metadata_path) as f:
+        metadata = json.load(f)
+    del metadata["jpeg_encoding"]
+    metadata["minari_version"] = minari_version
+    with open(metadata_path, "w") as f:
+        json.dump(metadata, f)
+
+    storage = MinariStorage.read(tmp_dataset_dir)
+    storage_ep = next(iter(storage.get_episodes([0])))
+    assert storage.jpeg_encoding is jpeg_encoding
+    assert storage_ep["observations"].shape == observations.shape
+    if not jpeg_encoding:
+        assert np.array_equal(storage_ep["observations"], observations)
+
+
 @pytest.mark.parametrize("data_format", get_storage_keys())
 def test_apply(tmp_dataset_dir, data_format):
     action_space = spaces.Box(-1, 1, shape=(10,))

@@ -108,13 +108,27 @@ class MinariStorage(ABC):
             finally:
                 env.close()
 
+        jpeg_encoding = metadata.get("jpeg_encoding")
+        if jpeg_encoding is None:
+            # The key exists since Minari 0.5.4. Datasets from 0.5.3 store images
+            # as JPEG, older datasets as raw arrays.
+            jpeg_encoding = metadata.get("minari_version") not in {
+                "0.4.0",
+                "0.4.1",
+                "0.4.2",
+                "0.4.3",
+                "0.5.0",
+                "0.5.1",
+                "0.5.2",
+            }
+
         from minari.dataset._storages import get_minari_storage  # avoid circular import
 
         return get_minari_storage(metadata["data_format"])(
             pathlib.Path(data_path),
             observation_space,
             action_space,
-            jpeg_encoding=bool(metadata.get("jpeg_encoding", True)),
+            jpeg_encoding=bool(jpeg_encoding),
         )
 
     @classmethod
