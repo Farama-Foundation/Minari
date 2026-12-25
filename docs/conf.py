@@ -235,7 +235,6 @@ def add_agent_links(app, pagename, templatename, context, doctree):
 def setup(app):
     app.connect("source-read", refresh_dataset_links)
     app.connect("build-finished", move_404)
-    app.connect("build-finished", move_dataset_gifs)
     app.connect("html-page-context", add_agent_links)
     app.connect("doctree-resolved", link_dataset_gifs)
     app.connect("build-finished", copy_dataset_gifs)
