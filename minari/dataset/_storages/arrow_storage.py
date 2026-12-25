@@ -80,26 +80,26 @@ class ArrowStorage(MinariStorage):
             with open(metadata_path) as file:
                 yield json.load(file)
 
-    def get_episodes(self, episode_indices: Iterable[int]) -> Iterable[dict]:
-        def _read_episode(ep_id):
-            # Read the whole episode as one batch: scanner batches have a
-            # fixed maximum size and would split long episodes. A single
-            # episode is small, so a thread pool costs more than it saves.
-            table = pa.dataset.dataset(
-                f"{self.data_path}/{ep_id}",
-                format=self.FORMAT,
-                ignore_prefixes=["_", ".", "metadata.json"],
-            ).to_table(use_threads=False)
-            batches = table.combine_chunks().to_batches()
-            # combine_chunks leaves a binary column split when it holds more
-            # than 2 GiB, so the episode would not fit in one batch.
-            if len(batches) != 1:
-                raise ValueError(
-                    f"Episode {ep_id} has a column too large to read as one "
-                    f"batch ({len(batches)} batches)."
-                )
-            return batches[0]
+    def _read_episode(self, ep_id: int) -> pa.RecordBatch:
+        # Read the whole episode as one batch: scanner batches have a
+        # fixed maximum size and would split long episodes. A single
+        # episode is small, so a thread pool costs more than it saves.
+        table = pa.dataset.dataset(
+            f"{self.data_path}/{ep_id}",
+            format=self.FORMAT,
+            ignore_prefixes=["_", ".", "metadata.json"],
+        ).to_table(use_threads=False)
+        batches = table.combine_chunks().to_batches()
+        # combine_chunks leaves a binary column split when it holds more
+        # than 2 GiB, so the episode would not fit in one batch.
+        if len(batches) != 1:
+            raise ValueError(
+                f"Episode {ep_id} has a column too large to read as one "
+                f"batch ({len(batches)} batches)."
+            )
+        return batches[0]
 
+    def get_episodes(self, episode_indices: Iterable[int]) -> Iterable[dict]:
         def _to_dict(id, episode):
             return {
                 "id": id,
@@ -123,7 +123,7 @@ class ArrowStorage(MinariStorage):
                 ),
             }
 
-        return (_to_dict(ep_id, _read_episode(ep_id)) for ep_id in episode_indices)
+        return (_to_dict(ep_id, self._read_episode(ep_id)) for ep_id in episode_indices)
 
     def update_episodes(self, episodes: Iterable[EpisodeBuffer]):
         total_steps = self.total_steps
@@ -132,6 +132,9 @@ class ArrowStorage(MinariStorage):
             episode_id = (
                 episode_data.id if episode_data.id is not None else total_episodes
             )
+            appending = self.data_path.joinpath(
+                str(episode_id), "metadata.json"
+            ).exists()
             total_episodes = max(total_episodes, episode_id + 1)
             observations = _encode_space(
                 self.observation_space,
@@ -141,7 +144,14 @@ class ArrowStorage(MinariStorage):
             rewards = np.asarray(episode_data.rewards).reshape(-1)
             terminations = np.asarray(episode_data.terminations).reshape(-1)
             truncations = np.asarray(episode_data.truncations).reshape(-1)
-            pad = len(observations) - len(rewards)
+            # A stored episode already has its extra observation, so its padding row
+            # moves to the end of the appended steps.
+            pad = 1 if appending else len(observations) - len(rewards)
+            if appending and len(observations) != len(rewards):
+                raise ValueError(
+                    f"Appending to episode {episode_id} needs one observation per step, "
+                    f"got {len(observations)} observations for {len(rewards)} steps."
+                )
             actions = _encode_space(
                 self._action_space,
                 episode_data.actions,
@@ -150,7 +160,6 @@ class ArrowStorage(MinariStorage):
             )
 
             episode_batch = {
-                "episode_id": np.full(len(observations), episode_id, dtype=np.int32),
                 "observations": observations,
                 "actions": actions,
                 "rewards": np.pad(rewards, ((0, pad))),
@@ -159,6 +168,25 @@ class ArrowStorage(MinariStorage):
             }
             if episode_data.infos:
                 episode_batch["infos"] = _encode_info(episode_data.infos)
+
+            episode_steps = len(rewards)
+            if appending:
+                stored = self._read_episode(episode_id)
+                if ("infos" in stored.column_names) != ("infos" in episode_batch):
+                    raise ValueError(
+                        f"Cannot append to episode {episode_id}: infos must be in both "
+                        "the stored episode and the new data, or in neither."
+                    )
+                episode_steps += len(stored) - 1
+                for name, values in episode_batch.items():
+                    stored_values = stored[name]
+                    if name not in ("observations", "infos"):
+                        stored_values = stored_values[:-1]
+                    episode_batch[name] = _concat_arrays(stored_values, values)
+
+            episode_batch["episode_id"] = np.full(
+                episode_steps + pad, episode_id, dtype=np.int32
+            )
             episode_batch = pa.RecordBatch.from_pydict(episode_batch)
 
             total_steps += len(rewards)
@@ -173,7 +201,7 @@ class ArrowStorage(MinariStorage):
                 preserve_order=True,
             )
 
-            episode_metadata: dict = {"id": episode_id, "total_steps": len(rewards)}
+            episode_metadata: dict = {"id": episode_id, "total_steps": episode_steps}
             if episode_data.seed is not None:
                 episode_metadata["seed"] = episode_data.seed
             if episode_data.options is not None:
@@ -200,6 +228,16 @@ class ParquetStorage(ArrowStorage):
         jpeg_encoding: bool = True,
     ):
         super().__init__(data_path, observation_space, action_space, jpeg_encoding)
+
+
+def _concat_arrays(first: pa.Array, second: Any) -> pa.Array:
+    second = pa.array(second) if isinstance(second, np.ndarray) else second
+    # The types can differ, for example float32 and float64 rewards.
+    table = pa.concat_tables(
+        [pa.table({"values": first}), pa.table({"values": second})],
+        promote_options="permissive",
+    )
+    return table["values"].combine_chunks()
 
 
 def _encode_space(
