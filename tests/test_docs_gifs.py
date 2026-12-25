@@ -312,6 +312,30 @@ def test_get_cached_gif(
         assert gif_path.read_bytes() == GIF
 
 
+@pytest.mark.parametrize("content", [GIF, OUTDATED_GIF, None])
+def test_checked_out_gif(gif_tools, monkeypatch, tmp_path, content):
+    cache = tmp_path / "cache"
+    output = tmp_path / "output"
+    filename = "example/nested/replay-v0.gif"
+    monkeypatch.setenv("MINARI_GIF_CACHE_DIR", str(cache))
+    monkeypatch.setattr(gif_tools, "DATASET_FOLDER", output)
+    monkeypatch.setattr(gif_tools.generate_gif, "GIF_VERSION", b"minari-gif-version:1;")
+    monkeypatch.delattr(gif_tools.requests, "Session")
+
+    with pytest.raises(RuntimeError, match="Missing GIF cache directory"):
+        gif_tools._get_cached_gif("example/nested/replay-v0")
+
+    (cache / filename).parent.mkdir(parents=True)
+    if content is not None:
+        (cache / filename).write_bytes(content)
+
+    assert gif_tools._get_cached_gif("example/nested/replay-v0") is (content == GIF)
+    if content == GIF:
+        assert (output / filename).read_bytes() == GIF
+    else:
+        assert not (output / filename).exists()
+
+
 def test_generated_gif_is_a_valid_cache_entry(gif_tools, gif_cache, record, tmp_path):
     record([0])
     path = gif_tools.generate_gif.generate_gif("example/replay-v0", tmp_path / "new")
