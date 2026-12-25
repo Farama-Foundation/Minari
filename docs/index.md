@@ -68,7 +68,7 @@ $ pip install "minari[all]"
 // Show remote datasets.
 $ minari list remote
 
-                  <i>Minari datasets in Farama server</i>
+                  <i>Minari datasets in hf://farama-minari</i>
 ┌─────────────────────┬───────────┬────────────┬───────────┬─────────┐
 │                     │     <b>Total</b> │      <b>Total</b> │   <b>Dataset</b> │         │
 │ <b>Name</b>                │  <b>Episodes</b> │      <b>Steps</b> │      <b>Size</b> │  <b>Author</b> │
@@ -80,7 +80,7 @@ $ minari list remote
 
 // Download dataset D4RL/door/cloned-v2
 $ minari download D4RL/door/cloned-v2
-Downloading D4RL/door/cloned-v2 from Farama servers...
+Downloading D4RL/door/cloned-v2 from hf://farama-minari...
 
    * Downloading data file 'D4RL/door/cloned-v2/data/main_data.hdf5' ...
 
