@@ -366,7 +366,7 @@ class DataCollector(gym.Wrapper):
         """
         super().close()
         self._buffer = None
-        shutil.rmtree(self._tmp_dir.name)
+        self._tmp_dir.cleanup()
 
 
 def _check_infos_same_shape(info_1: dict, info_2: dict):
