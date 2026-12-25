@@ -25,7 +25,19 @@ jobs:
       - name: Install Minari
         run: pip install .[all]
 
+      - name: Check out published dataset previews
+        uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: .gif-cache
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /main/datasets/**/*.gif
+
       - name: Build Datasets Docs
+        env:
+          MINARI_GIF_CACHE_DIR: .gif-cache/main/datasets
         run: xvfb-run --auto-servernum python docs/_scripts/gen_dataset_md.py
 
       - name: Build Community Datasets Docs
