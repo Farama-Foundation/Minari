@@ -414,9 +414,41 @@ def test_missing_env_module(data_format):
         json.dump(metadata, file)
 
     dataset = minari.load_dataset(dataset_id)
-    with pytest.raises(ModuleNotFoundError, match="No module named 'dummymodule'"):
+    with pytest.raises(ValueError, match="DummyEnv-v0.*not registered"):
         dataset.recover_environment()
 
+    minari.delete_dataset(dataset_id)
+
+
+@pytest.mark.parametrize("keep_spaces", [True, False])
+def test_tampered_env_spec_entry_point_is_rejected(tmp_path, keep_spaces):
+    dataset_id = "dummy-tampered-v0"
+    env = DataCollector(gym.make("CartPole-v1"))
+    dataset = create_dummy_dataset_with_collecter_env_helper(
+        dataset_id, env, num_episodes=1
+    )
+
+    marker = tmp_path / "entry_point_executed"
+    path = os.path.join(dataset.storage.data_path, METADATA_FILE_NAME)
+    with open(path) as file:
+        metadata = json.load(file)
+    env_spec = json.loads(metadata["env_spec"])
+    env_spec["entry_point"] = "subprocess:run"
+    env_spec["kwargs"] = {"args": ["sh", "-c", f"echo pwned > {marker}"]}
+    metadata["env_spec"] = json.dumps(env_spec)
+    if not keep_spaces:
+        metadata.pop("observation_space")
+        metadata.pop("action_space")
+    with open(path, "w") as file:
+        json.dump(metadata, file)
+
+    with pytest.raises(ValueError, match="entry point"):
+        if keep_spaces:
+            minari.load_dataset(dataset_id).recover_environment()
+        else:
+            minari.load_dataset(dataset_id)
+
+    assert not marker.exists(), "metadata.json env_spec entry_point was executed"
     minari.delete_dataset(dataset_id)
 
 
