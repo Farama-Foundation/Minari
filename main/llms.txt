@@ -1,0 +1,44 @@
+# Minari
+
+> Minari is a Python library and standard for offline reinforcement learning datasets. It hosts reference datasets (D4RL, MuJoCo, Minigrid, Atari and more), and provides tools to download, load, sample and create datasets of Gymnasium environment interactions.
+
+Key points for using Minari:
+
+- Install with `pip install minari`, or `pip install "minari[all]"` to install all optional dependencies at once.
+- Dataset IDs have the form `<namespace>/<dataset name>-v<version>`, e.g., `D4RL/door/human-v2`, `mujoco/halfcheetah/expert-v0` or `atari/breakout/expert-v0`.
+- Load a dataset with `dataset = minari.load_dataset("D4RL/door/human-v2", download=True)`. Sample episodes with `dataset.sample_episodes(n_episodes=5)` or iterate them with `dataset.iterate_episodes()`; each episode is a `minari.EpisodeData` with `observations`, `actions`, `rewards`, `terminations`, `truncations` and `infos`.
+- Recreate the dataset's environment with `dataset.recover_environment()` (or `eval_env=True` for the evaluation environment).
+- Create datasets by wrapping an environment in `minari.DataCollector` and calling `create_dataset`. The `minari` command line tool lists, downloads, shows, combines and uploads datasets.
+
+Every page is also available as markdown by replacing the trailing `/` of its URL with `.md` (e.g., https://minari.farama.org/content/basic_usage.md), as linked below. These URLs are for the latest release; the docs for the main branch and older releases are at `https://minari.farama.org/main/` and `https://minari.farama.org/v<version>/`.
+
+## Introduction
+
+- [Basic Usage](https://minari.farama.org/content/basic_usage.md): Installing Minari, downloading and loading datasets, sampling, filtering and splitting episodes, recovering environments, combining datasets, creating datasets with `DataCollector` and namespaces
+- [Minari CLI](https://minari.farama.org/content/minari_cli.md): The `minari` command line tool to list, download, show, delete, combine and upload datasets
+- [Dataset Standards](https://minari.farama.org/content/dataset_standards.md): The dataset directory layout, dataset and namespace metadata, supported spaces and the `EpisodeData` structure
+
+## API
+
+- [Minari functions](https://minari.farama.org/api/minari_functions.md): `load_dataset`, `download_dataset`, `list_local_datasets`, `list_remote_datasets`, `create_dataset_from_buffers`, `split_dataset`, `combine_datasets`, `delete_dataset` and `get_normalized_score`
+- [MinariDataset](https://minari.farama.org/api/minari_dataset/minari_dataset.md): `MinariDataset` and its sampling, iteration, filtering and environment-recovery methods, with [`EpisodeData`](https://minari.farama.org/api/minari_dataset/episode_data.md), [`StepData`](https://minari.farama.org/api/minari_dataset/step_data.md), [`MinariStorage`](https://minari.farama.org/api/minari_dataset/minari_storage.md) and the [namespace functions](https://minari.farama.org/api/namespace/namespace.md)
+- [DataCollector](https://minari.farama.org/api/data_collector.md): The `DataCollector` wrapper for recording datasets, with [`EpisodeBuffer`](https://minari.farama.org/api/data_collector/episode_buffer.md), [`StepDataCallback`](https://minari.farama.org/api/data_collector/step_data_callback.md) and [`EpisodeMetadataCallback`](https://minari.farama.org/api/data_collector/episode_metadata_callback.md)
+
+## Tutorials
+
+- [Dataset Creation](https://minari.farama.org/tutorials/dataset_creation/index.md): [Creating the PointMaze D4RL dataset](https://minari.farama.org/tutorials/dataset_creation/point_maze_dataset.md), [collecting a subset of a dictionary space](https://minari.farama.org/tutorials/dataset_creation/observation_space_subseting.md) and [serializing a custom space](https://minari.farama.org/tutorials/dataset_creation/custom_space_serialization.md)
+- [Using Datasets](https://minari.farama.org/tutorials/using_datasets/index.md): [Behavioral cloning with PyTorch](https://minari.farama.org/tutorials/using_datasets/behavioral_cloning.md) and [Implicit Q-Learning with TorchRL](https://minari.farama.org/tutorials/using_datasets/IQL_torchrl.md)
+
+## Datasets
+
+- [D4RL](https://minari.farama.org/datasets/D4RL/index.md): Reproductions of the D4RL benchmark datasets (AntMaze, PointMaze, Adroit door/hammer/pen/relocate, Kitchen and Minigrid), e.g., [door/human-v2](https://minari.farama.org/datasets/D4RL/door/human-v2.md)
+- [MuJoCo](https://minari.farama.org/datasets/mujoco/index.md): Datasets for the Gymnasium MuJoCo environments, e.g., [halfcheetah/expert-v0](https://minari.farama.org/datasets/mujoco/halfcheetah/expert-v0.md)
+- [Minigrid](https://minari.farama.org/datasets/minigrid/index.md): Datasets for the Minigrid and BabyAI environments
+- [Atari](https://minari.farama.org/datasets/atari/index.md): Expert demonstrations for 57 Atari games
+- [WebAgents](https://minari.farama.org/datasets/webagents/index.md): Datasets of web interactions
+- [Community Datasets](https://minari.farama.org/datasets/community/index.md): Dataset groups contributed by the community
+
+## Optional
+
+- [Release notes](https://minari.farama.org/release_notes/index.md)
+- [Source code](https://github.com/Farama-Foundation/Minari)

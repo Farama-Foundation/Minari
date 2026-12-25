@@ -1,0 +1,93 @@
+# Minigrid
+
+Dataset group for the environments in the [MiniGrid library](https://minigrid.farama.org).
+
+## Content
+
+| ID                                                                                                           | Description                                                     |
+|--------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------|
+| <a href="BabyAI-ActionObjDoor" title="BabyAI ActionObjDoor">BabyAI ActionObjDoor</a>                         | Dataset group for the BabyAI-ActionObjDoor environment.         |
+| <a href="BabyAI-BlockedUnlockPickup" title="BabyAI BlockedUnlockPickup">BabyAI BlockedUnlockPickup</a>       | Dataset group for the BabyAI-BlockedUnlockPickup environment.   |
+| <a href="BabyAI-BossLevel" title="BabyAI BossLevel">BabyAI BossLevel</a>                                     | Dataset group for the BabyAI-BossLevel environment.             |
+| <a href="BabyAI-BossLevelNoUnlock" title="BabyAI BossLevelNoUnlock">BabyAI BossLevelNoUnlock</a>             | Dataset group for the BabyAI-BossLevelNoUnlock environment.     |
+| <a href="BabyAI-FindObjS5" title="BabyAI FindObjS5">BabyAI FindObjS5</a>                                     | Dataset group for the BabyAI-FindObjS5 environment.             |
+| <a href="BabyAI-FindObjS6" title="BabyAI FindObjS6">BabyAI FindObjS6</a>                                     | Dataset group for the BabyAI-FindObjS6 environment.             |
+| <a href="BabyAI-FindObjS7" title="BabyAI FindObjS7">BabyAI FindObjS7</a>                                     | Dataset group for the BabyAI-FindObjS7 environment.             |
+| <a href="BabyAI-GoTo" title="BabyAI GoTo">BabyAI GoTo</a>                                                    | Dataset group for the BabyAI-GoTo environment.                  |
+| <a href="BabyAI-GoToDoor" title="BabyAI GoToDoor">BabyAI GoToDoor</a>                                        | Dataset group for the BabyAI-GoToDoor environment.              |
+| <a href="BabyAI-GoToLocal" title="BabyAI GoToLocal">BabyAI GoToLocal</a>                                     | Dataset group for the BabyAI-GoToLocal environment.             |
+| <a href="BabyAI-GoToLocalS5N2" title="BabyAI GoToLocalS5N2">BabyAI GoToLocalS5N2</a>                         | Dataset group for the BabyAI-GoToLocalS5N2 environment.         |
+| <a href="BabyAI-GoToLocalS6N2" title="BabyAI GoToLocalS6N2">BabyAI GoToLocalS6N2</a>                         | Dataset group for the BabyAI-GoToLocalS6N2 environment.         |
+| <a href="BabyAI-GoToLocalS6N3" title="BabyAI GoToLocalS6N3">BabyAI GoToLocalS6N3</a>                         | Dataset group for the BabyAI-GoToLocalS6N3 environment.         |
+| <a href="BabyAI-GoToLocalS6N4" title="BabyAI GoToLocalS6N4">BabyAI GoToLocalS6N4</a>                         | Dataset group for the BabyAI-GoToLocalS6N4 environment.         |
+| <a href="BabyAI-GoToLocalS7N4" title="BabyAI GoToLocalS7N4">BabyAI GoToLocalS7N4</a>                         | Dataset group for the BabyAI-GoToLocalS7N4 environment.         |
+| <a href="BabyAI-GoToLocalS7N5" title="BabyAI GoToLocalS7N5">BabyAI GoToLocalS7N5</a>                         | Dataset group for the BabyAI-GoToLocalS7N5 environment.         |
+| <a href="BabyAI-GoToLocalS8N2" title="BabyAI GoToLocalS8N2">BabyAI GoToLocalS8N2</a>                         | Dataset group for the BabyAI-GoToLocalS8N2 environment.         |
+| <a href="BabyAI-GoToLocalS8N3" title="BabyAI GoToLocalS8N3">BabyAI GoToLocalS8N3</a>                         | Dataset group for the BabyAI-GoToLocalS8N3 environment.         |
+| <a href="BabyAI-GoToLocalS8N4" title="BabyAI GoToLocalS8N4">BabyAI GoToLocalS8N4</a>                         | Dataset group for the BabyAI-GoToLocalS8N4 environment.         |
+| <a href="BabyAI-GoToLocalS8N5" title="BabyAI GoToLocalS8N5">BabyAI GoToLocalS8N5</a>                         | Dataset group for the BabyAI-GoToLocalS8N5 environment.         |
+| <a href="BabyAI-GoToLocalS8N6" title="BabyAI GoToLocalS8N6">BabyAI GoToLocalS8N6</a>                         | Dataset group for the BabyAI-GoToLocalS8N6 environment.         |
+| <a href="BabyAI-GoToLocalS8N7" title="BabyAI GoToLocalS8N7">BabyAI GoToLocalS8N7</a>                         | Dataset group for the BabyAI-GoToLocalS8N7 environment.         |
+| <a href="BabyAI-GoToObj" title="BabyAI GoToObj">BabyAI GoToObj</a>                                           | Dataset group for the BabyAI-GoToObj environment.               |
+| <a href="BabyAI-GoToObjDoor" title="BabyAI GoToObjDoor">BabyAI GoToObjDoor</a>                               | Dataset group for the BabyAI-GoToObjDoor environment.           |
+| <a href="BabyAI-GoToObjMaze" title="BabyAI GoToObjMaze">BabyAI GoToObjMaze</a>                               | Dataset group for the BabyAI-GoToObjMaze environment.           |
+| <a href="BabyAI-GoToObjMazeOpen" title="BabyAI GoToObjMazeOpen">BabyAI GoToObjMazeOpen</a>                   | Dataset group for the BabyAI-GoToObjMazeOpen environment.       |
+| <a href="BabyAI-GoToObjMazeS4" title="BabyAI GoToObjMazeS4">BabyAI GoToObjMazeS4</a>                         | Dataset group for the BabyAI-GoToObjMazeS4 environment.         |
+| <a href="BabyAI-GoToObjMazeS4R2" title="BabyAI GoToObjMazeS4R2">BabyAI GoToObjMazeS4R2</a>                   | Dataset group for the BabyAI-GoToObjMazeS4R2 environment.       |
+| <a href="BabyAI-GoToObjMazeS5" title="BabyAI GoToObjMazeS5">BabyAI GoToObjMazeS5</a>                         | Dataset group for the BabyAI-GoToObjMazeS5 environment.         |
+| <a href="BabyAI-GoToObjMazeS6" title="BabyAI GoToObjMazeS6">BabyAI GoToObjMazeS6</a>                         | Dataset group for the BabyAI-GoToObjMazeS6 environment.         |
+| <a href="BabyAI-GoToObjMazeS7" title="BabyAI GoToObjMazeS7">BabyAI GoToObjMazeS7</a>                         | Dataset group for the BabyAI-GoToObjMazeS7 environment.         |
+| <a href="BabyAI-GoToObjS4" title="BabyAI GoToObjS4">BabyAI GoToObjS4</a>                                     | Dataset group for the BabyAI-GoToObjS4 environment.             |
+| <a href="BabyAI-GoToObjS6" title="BabyAI GoToObjS6">BabyAI GoToObjS6</a>                                     | Dataset group for the BabyAI-GoToObjS6 environment.             |
+| <a href="BabyAI-GoToOpen" title="BabyAI GoToOpen">BabyAI GoToOpen</a>                                        | Dataset group for the BabyAI-GoToOpen environment.              |
+| <a href="BabyAI-GoToRedBall" title="BabyAI GoToRedBall">BabyAI GoToRedBall</a>                               | Dataset group for the BabyAI-GoToRedBall environment.           |
+| <a href="BabyAI-GoToRedBallGrey" title="BabyAI GoToRedBallGrey">BabyAI GoToRedBallGrey</a>                   | Dataset group for the BabyAI-GoToRedBallGrey environment.       |
+| <a href="BabyAI-GoToRedBallNoDists" title="BabyAI GoToRedBallNoDists">BabyAI GoToRedBallNoDists</a>          | Dataset group for the BabyAI-GoToRedBallNoDists environment.    |
+| <a href="BabyAI-GoToRedBlueBall" title="BabyAI GoToRedBlueBall">BabyAI GoToRedBlueBall</a>                   | Dataset group for the BabyAI-GoToRedBlueBall environment.       |
+| <a href="BabyAI-GoToSeq" title="BabyAI GoToSeq">BabyAI GoToSeq</a>                                           | Dataset group for the BabyAI-GoToSeq environment.               |
+| <a href="BabyAI-GoToSeqS5R2" title="BabyAI GoToSeqS5R2">BabyAI GoToSeqS5R2</a>                               | Dataset group for the BabyAI-GoToSeqS5R2 environment.           |
+| <a href="BabyAI-KeyCorridor" title="BabyAI KeyCorridor">BabyAI KeyCorridor</a>                               | Dataset group for the BabyAI-KeyCorridor environment.           |
+| <a href="BabyAI-KeyCorridorS3R1" title="BabyAI KeyCorridorS3R1">BabyAI KeyCorridorS3R1</a>                   | Dataset group for the BabyAI-KeyCorridorS3R1 environment.       |
+| <a href="BabyAI-KeyCorridorS3R2" title="BabyAI KeyCorridorS3R2">BabyAI KeyCorridorS3R2</a>                   | Dataset group for the BabyAI-KeyCorridorS3R2 environment.       |
+| <a href="BabyAI-KeyCorridorS3R3" title="BabyAI KeyCorridorS3R3">BabyAI KeyCorridorS3R3</a>                   | Dataset group for the BabyAI-KeyCorridorS3R3 environment.       |
+| <a href="BabyAI-KeyCorridorS4R3" title="BabyAI KeyCorridorS4R3">BabyAI KeyCorridorS4R3</a>                   | Dataset group for the BabyAI-KeyCorridorS4R3 environment.       |
+| <a href="BabyAI-KeyCorridorS5R3" title="BabyAI KeyCorridorS5R3">BabyAI KeyCorridorS5R3</a>                   | Dataset group for the BabyAI-KeyCorridorS5R3 environment.       |
+| <a href="BabyAI-KeyCorridorS6R3" title="BabyAI KeyCorridorS6R3">BabyAI KeyCorridorS6R3</a>                   | Dataset group for the BabyAI-KeyCorridorS6R3 environment.       |
+| <a href="BabyAI-MoveTwoAcrossS5N2" title="BabyAI MoveTwoAcrossS5N2">BabyAI MoveTwoAcrossS5N2</a>             | Dataset group for the BabyAI-MoveTwoAcrossS5N2 environment.     |
+| <a href="BabyAI-MoveTwoAcrossS8N9" title="BabyAI MoveTwoAcrossS8N9">BabyAI MoveTwoAcrossS8N9</a>             | Dataset group for the BabyAI-MoveTwoAcrossS8N9 environment.     |
+| <a href="BabyAI-OneRoomS12" title="BabyAI OneRoomS12">BabyAI OneRoomS12</a>                                  | Dataset group for the BabyAI-OneRoomS12 environment.            |
+| <a href="BabyAI-OneRoomS16" title="BabyAI OneRoomS16">BabyAI OneRoomS16</a>                                  | Dataset group for the BabyAI-OneRoomS16 environment.            |
+| <a href="BabyAI-OneRoomS20" title="BabyAI OneRoomS20">BabyAI OneRoomS20</a>                                  | Dataset group for the BabyAI-OneRoomS20 environment.            |
+| <a href="BabyAI-OneRoomS8" title="BabyAI OneRoomS8">BabyAI OneRoomS8</a>                                     | Dataset group for the BabyAI-OneRoomS8 environment.             |
+| <a href="BabyAI-Open" title="BabyAI Open">BabyAI Open</a>                                                    | Dataset group for the BabyAI-Open environment.                  |
+| <a href="BabyAI-OpenDoor" title="BabyAI OpenDoor">BabyAI OpenDoor</a>                                        | Dataset group for the BabyAI-OpenDoor environment.              |
+| <a href="BabyAI-OpenDoorColor" title="BabyAI OpenDoorColor">BabyAI OpenDoorColor</a>                         | Dataset group for the BabyAI-OpenDoorColor environment.         |
+| <a href="BabyAI-OpenDoorDebug" title="BabyAI OpenDoorDebug">BabyAI OpenDoorDebug</a>                         | Dataset group for the BabyAI-OpenDoorDebug environment.         |
+| <a href="BabyAI-OpenDoorLoc" title="BabyAI OpenDoorLoc">BabyAI OpenDoorLoc</a>                               | Dataset group for the BabyAI-OpenDoorLoc environment.           |
+| <a href="BabyAI-OpenDoorsOrderN2" title="BabyAI OpenDoorsOrderN2">BabyAI OpenDoorsOrderN2</a>                | Dataset group for the BabyAI-OpenDoorsOrderN2 environment.      |
+| <a href="BabyAI-OpenDoorsOrderN2Debug" title="BabyAI OpenDoorsOrderN2Debug">BabyAI OpenDoorsOrderN2Debug</a> | Dataset group for the BabyAI-OpenDoorsOrderN2Debug environment. |
+| <a href="BabyAI-OpenDoorsOrderN4" title="BabyAI OpenDoorsOrderN4">BabyAI OpenDoorsOrderN4</a>                | Dataset group for the BabyAI-OpenDoorsOrderN4 environment.      |
+| <a href="BabyAI-OpenDoorsOrderN4Debug" title="BabyAI OpenDoorsOrderN4Debug">BabyAI OpenDoorsOrderN4Debug</a> | Dataset group for the BabyAI-OpenDoorsOrderN4Debug environment. |
+| <a href="BabyAI-OpenRedBlueDoors" title="BabyAI OpenRedBlueDoors">BabyAI OpenRedBlueDoors</a>                | Dataset group for the BabyAI-OpenRedBlueDoors environment.      |
+| <a href="BabyAI-OpenRedBlueDoorsDebug" title="BabyAI OpenRedBlueDoorsDebug">BabyAI OpenRedBlueDoorsDebug</a> | Dataset group for the BabyAI-OpenRedBlueDoorsDebug environment. |
+| <a href="BabyAI-OpenRedDoor" title="BabyAI OpenRedDoor">BabyAI OpenRedDoor</a>                               | Dataset group for the BabyAI-OpenRedDoor environment.           |
+| <a href="BabyAI-OpenTwoDoors" title="BabyAI OpenTwoDoors">BabyAI OpenTwoDoors</a>                            | Dataset group for the BabyAI-OpenTwoDoors environment.          |
+| <a href="BabyAI-Pickup" title="BabyAI Pickup">BabyAI Pickup</a>                                              | Dataset group for the BabyAI-Pickup environment.                |
+| <a href="BabyAI-PickupAbove" title="BabyAI PickupAbove">BabyAI PickupAbove</a>                               | Dataset group for the BabyAI-PickupAbove environment.           |
+| <a href="BabyAI-PickupLoc" title="BabyAI PickupLoc">BabyAI PickupLoc</a>                                     | Dataset group for the BabyAI-PickupLoc environment.             |
+| <a href="BabyAI-PutNextLocal" title="BabyAI PutNextLocal">BabyAI PutNextLocal</a>                            | Dataset group for the BabyAI-PutNextLocal environment.          |
+| <a href="BabyAI-PutNextLocalS5N3" title="BabyAI PutNextLocalS5N3">BabyAI PutNextLocalS5N3</a>                | Dataset group for the BabyAI-PutNextLocalS5N3 environment.      |
+| <a href="BabyAI-PutNextLocalS6N4" title="BabyAI PutNextLocalS6N4">BabyAI PutNextLocalS6N4</a>                | Dataset group for the BabyAI-PutNextLocalS6N4 environment.      |
+| <a href="BabyAI-PutNextS4N1" title="BabyAI PutNextS4N1">BabyAI PutNextS4N1</a>                               | Dataset group for the BabyAI-PutNextS4N1 environment.           |
+| <a href="BabyAI-PutNextS5N1" title="BabyAI PutNextS5N1">BabyAI PutNextS5N1</a>                               | Dataset group for the BabyAI-PutNextS5N1 environment.           |
+| <a href="BabyAI-PutNextS5N2" title="BabyAI PutNextS5N2">BabyAI PutNextS5N2</a>                               | Dataset group for the BabyAI-PutNextS5N2 environment.           |
+| <a href="BabyAI-PutNextS6N3" title="BabyAI PutNextS6N3">BabyAI PutNextS6N3</a>                               | Dataset group for the BabyAI-PutNextS6N3 environment.           |
+| <a href="BabyAI-PutNextS7N4" title="BabyAI PutNextS7N4">BabyAI PutNextS7N4</a>                               | Dataset group for the BabyAI-PutNextS7N4 environment.           |
+| <a href="BabyAI-Synth" title="BabyAI Synth">BabyAI Synth</a>                                                 | Dataset group for the BabyAI-Synth environment.                 |
+| <a href="BabyAI-SynthLoc" title="BabyAI SynthLoc">BabyAI SynthLoc</a>                                        | Dataset group for the BabyAI-SynthLoc environment.              |
+| <a href="BabyAI-SynthSeq" title="BabyAI SynthSeq">BabyAI SynthSeq</a>                                        | Dataset group for the BabyAI-SynthSeq environment.              |
+| <a href="BabyAI-UnblockPickup" title="BabyAI UnblockPickup">BabyAI UnblockPickup</a>                         | Dataset group for the BabyAI-UnblockPickup environment.         |
+| <a href="BabyAI-UnlockLocal" title="BabyAI UnlockLocal">BabyAI UnlockLocal</a>                               | Dataset group for the BabyAI-UnlockLocal environment.           |
+| <a href="BabyAI-UnlockLocalDist" title="BabyAI UnlockLocalDist">BabyAI UnlockLocalDist</a>                   | Dataset group for the BabyAI-UnlockLocalDist environment.       |
+| <a href="BabyAI-UnlockPickup" title="BabyAI UnlockPickup">BabyAI UnlockPickup</a>                            | Dataset group for the BabyAI-UnlockPickup environment.          |
+| <a href="BabyAI-UnlockPickupDist" title="BabyAI UnlockPickupDist">BabyAI UnlockPickupDist</a>                | Dataset group for the BabyAI-UnlockPickupDist environment.      |
