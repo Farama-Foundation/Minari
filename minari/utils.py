@@ -402,6 +402,11 @@ def _generate_dataset_metadata(
         dataset_metadata["ref_max_score"] = ref_max_score
         dataset_metadata["ref_min_score"] = ref_min_score
         dataset_metadata["num_episodes_average_score"] = num_episodes_average_score
+    elif ref_min_score is not None and ref_max_score is not None:
+        # Without an environment the scores cannot be estimated, but the ones
+        # given by the user can still be stored.
+        dataset_metadata["ref_max_score"] = ref_max_score
+        dataset_metadata["ref_min_score"] = ref_min_score
 
     if requirements is not None:
         dataset_metadata["requirements"] = requirements
