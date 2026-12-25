@@ -410,6 +410,30 @@ def test_image_jpeg_encoding_round_trip(tmp_dataset_dir, data_format, jpeg_encod
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
+def test_jpeg_actions_round_trip(tmp_dataset_dir, data_format):
+    """The final observation has no corresponding image action."""
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=spaces.Discrete(3),
+        action_space=spaces.Box(0, 255, shape=(32, 32), dtype=np.uint8),
+        data_format=data_format,
+    )
+    actions = [np.full((32, 32), value, dtype=np.uint8) for value in (0, 255)]
+    episode = EpisodeBuffer(
+        observations=[0, 1, 2],
+        actions=actions,
+        rewards=[0.0, 1.0],
+        terminations=[False, True],
+        truncations=[False, False],
+    )
+    storage.update_episodes([episode])
+
+    stored = next(iter(MinariStorage.read(tmp_dataset_dir).get_episodes([0])))
+    np.testing.assert_array_equal(stored["observations"], [0, 1, 2])
+    np.testing.assert_allclose(stored["actions"], actions, atol=1)
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
 @pytest.mark.parametrize("channels", [1, 2, 4])
 def test_non_rgb_images_stored_raw(tmp_dataset_dir, data_format, channels):
     # JPEG cannot hold these channel counts, so they are stored as raw arrays.

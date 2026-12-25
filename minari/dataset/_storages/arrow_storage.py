@@ -230,7 +230,8 @@ def _encode_space(
             buffer = io.BytesIO()
             img.save(buffer, format="JPEG")
             jpeg_bytes.append(buffer.getvalue())
-        return pa.array(jpeg_bytes, type=pa.binary())
+        # Image actions need a placeholder for the final observation.
+        return pa.array(jpeg_bytes + [None] * pad, type=pa.binary())
     elif isinstance(space, _FIXEDLIST_SPACES):
         values = np.asarray(values)
         assert values.shape[1:] == space.shape

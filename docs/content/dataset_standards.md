@@ -82,6 +82,10 @@ The Minari storage format supports the following observation and action spaces:
 
 Spaces are serialized to a JSON format when saving to disk. This serialization supports all space types supported by Minari, and aims to be both human, and machine readable.
 
+When JPEG encoding is enabled, image observations and actions are stored with
+lossy compression. Set `jpeg_encoding=False` when collecting a dataset if exact
+pixel values matter, for example when actions are image masks.
+
 ## EpisodeData Structure
 
 A Minari dataset is encapsulated in the `MinariDataset` class which allows for iterating and sampling through episodes which are defined as `EpisodeData` data class. Take the following example where we load the `D4RL/door/human-v2` dataset and randomly sample 10 episodes:
