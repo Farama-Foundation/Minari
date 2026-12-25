@@ -26,6 +26,7 @@ _MAIN_FILE_NAME = "main_data.hdf5"
 
 class HDF5Storage(MinariStorage):
     FORMAT = "hdf5"
+    CAN_STORE_NONE = False
 
     def __init__(
         self,
@@ -157,54 +158,100 @@ class HDF5Storage(MinariStorage):
                 yield ep_dict
 
     def update_episodes(self, episodes: Iterable[EpisodeBuffer]):
-        additional_steps = 0
-        with h5py.File(self._file_path, "a", track_order=True) as file:
-            for eps_buff in episodes:
-                total_episodes = len(file.keys())
-                episode_id = eps_buff.id if eps_buff.id is not None else total_episodes
-                assert (
-                    episode_id <= total_episodes
-                ), "Invalid episode id; ids must be sequential."
-                episode_group = _get_from_h5py(file, f"episode_{episode_id}")
-                episode_group.attrs["id"] = episode_id
-                if eps_buff.seed is not None:
-                    assert "seed" not in episode_group.attrs.keys()
-                    episode_group.attrs["seed"] = eps_buff.seed
-                if eps_buff.options is not None:
-                    assert "options" not in episode_group.attrs.keys()
-                    flatten_option = flatten_dict(eps_buff.options, "options")
-                    episode_group.attrs.update(flatten_option)
+        total_steps = self.total_steps
+        total_episodes = self.total_episodes
+        new_episodes = []
+        try:
+            with h5py.File(self._file_path, "a", track_order=True) as file:
+                for eps_buff in episodes:
+                    episode_id = (
+                        eps_buff.id if eps_buff.id is not None else total_episodes
+                    )
+                    assert (
+                        episode_id <= total_episodes
+                    ), "Invalid episode id; ids must be sequential."
+                    episode_name = f"episode_{episode_id}"
+                    if episode_id >= total_episodes and episode_name in file:
+                        # This group is not in the totals, so it is left over from a
+                        # failed write or a crash. The new episode must not be
+                        # appended to it.
+                        self._warn_leftover_episode(
+                            episode_id, f"group '{episode_name}' of {self._file_path}"
+                        )
+                        del file[episode_name]
+                    if episode_name not in file:
+                        new_episodes.append(episode_name)
+                    total_episodes = max(total_episodes, episode_id + 1)
+                    self._write_episode(file, episode_name, episode_id, eps_buff)
+                    total_steps += len(eps_buff.rewards)
 
-                episode_steps = len(eps_buff.rewards)
-                episode_group.attrs["total_steps"] = episode_steps
-                additional_steps += episode_steps
-
-                dict_buffer = {
-                    "observations": eps_buff.observations,
-                    "actions": eps_buff.actions,
-                    "rewards": eps_buff.rewards,
-                    "terminations": eps_buff.terminations,
-                    "truncations": eps_buff.truncations,
-                    "infos": eps_buff.infos,
+            self.update_metadata(
+                {
+                    "total_steps": total_steps,
+                    "total_episodes": total_episodes,
+                    "dataset_size": self.get_size(),
                 }
-                spaces_map = None
-                if self._jpeg_encoding:
-                    spaces_map = {
-                        "observations": self.observation_space,
-                        "actions": self._action_space,
-                    }
-                _add_episode_to_group(dict_buffer, episode_group, spaces=spaces_map)
+            )
+        except BaseException as error:
+            if self._totals_were_saved(total_steps, total_episodes, error):
+                # The interruption came after the metadata was saved, so the
+                # episodes are stored and counted.
+                raise
+            # Episodes that are not in the totals would be counted later, and the
+            # next episode with the same id would be appended to them. This also
+            # applies to a KeyboardInterrupt.
+            try:
+                self._remove_episodes(new_episodes)
+            except Exception as cleanup_error:
+                error.add_note(
+                    f"Minari could not remove the incomplete episodes {new_episodes} "
+                    f"from {self._file_path}: {cleanup_error}"
+                )
+            raise
 
-            total_episodes = len(file.keys())
+    def _remove_episodes(self, episode_names: List[str]):
+        if not episode_names:
+            return
+        with h5py.File(self._file_path, "a", track_order=True) as file:
+            for episode_name in episode_names:
+                if episode_name in file:
+                    del file[episode_name]
 
-        total_steps = self.total_steps + additional_steps
-        self.update_metadata(
-            {
-                "total_steps": total_steps,
-                "total_episodes": total_episodes,
-                "dataset_size": self.get_size(),
+    def _write_episode(
+        self,
+        file: h5py.File,
+        episode_name: str,
+        episode_id: int,
+        eps_buff: EpisodeBuffer,
+    ):
+        episode_group = _get_from_h5py(file, episode_name)
+        episode_group.attrs["id"] = episode_id
+        if eps_buff.seed is not None:
+            assert "seed" not in episode_group.attrs.keys()
+            episode_group.attrs["seed"] = eps_buff.seed
+        if eps_buff.options is not None:
+            assert "options" not in episode_group.attrs.keys()
+            flatten_option = flatten_dict(eps_buff.options, "options")
+            episode_group.attrs.update(flatten_option)
+
+        episode_steps = len(eps_buff.rewards)
+        episode_group.attrs["total_steps"] = episode_steps
+
+        dict_buffer = {
+            "observations": eps_buff.observations,
+            "actions": eps_buff.actions,
+            "rewards": eps_buff.rewards,
+            "terminations": eps_buff.terminations,
+            "truncations": eps_buff.truncations,
+            "infos": eps_buff.infos,
+        }
+        spaces_map = None
+        if self._jpeg_encoding:
+            spaces_map = {
+                "observations": self.observation_space,
+                "actions": self._action_space,
             }
-        )
+        _add_episode_to_group(dict_buffer, episode_group, spaces=spaces_map)
 
 
 def _get_from_h5py(group: h5py.Group, name: str) -> h5py.Group:

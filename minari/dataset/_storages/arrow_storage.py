@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import pathlib
+import shutil
 from itertools import zip_longest
 from typing import Any, Dict, Iterable, Optional, Sequence
 
@@ -20,7 +21,11 @@ except ImportError:
     )
 
 from minari.data_collector.episode_buffer import EpisodeBuffer
-from minari.dataset.minari_storage import MinariStorage, is_image_space
+from minari.dataset.minari_storage import (
+    MinariStorage,
+    is_image_space,
+    write_json_atomic,
+)
 
 
 _FIXEDLIST_SPACES = (gym.spaces.Box, gym.spaces.MultiDiscrete, gym.spaces.MultiBinary)
@@ -69,8 +74,7 @@ class ArrowStorage(MinariStorage):
                 with open(metadata_path) as file:
                     metadata = json.load(file)
             metadata.update(new_metadata)
-            with open(metadata_path, "w") as file:
-                json.dump(metadata, file, cls=NumpyEncoder)
+            write_json_atomic(metadata_path, json.dumps(metadata, cls=NumpyEncoder))
 
         self.update_metadata({"dataset_size": self.get_size()})
 
@@ -128,65 +132,106 @@ class ArrowStorage(MinariStorage):
     def update_episodes(self, episodes: Iterable[EpisodeBuffer]):
         total_steps = self.total_steps
         total_episodes = self.total_episodes
-        for episode_data in episodes:
-            episode_id = (
-                episode_data.id if episode_data.id is not None else total_episodes
-            )
-            total_episodes = max(total_episodes, episode_id + 1)
-            observations = _encode_space(
-                self.observation_space,
-                episode_data.observations,
-                jpeg_encoding=self._jpeg_encoding,
-            )
-            rewards = np.asarray(episode_data.rewards).reshape(-1)
-            terminations = np.asarray(episode_data.terminations).reshape(-1)
-            truncations = np.asarray(episode_data.truncations).reshape(-1)
-            pad = len(observations) - len(rewards)
-            actions = _encode_space(
-                self._action_space,
-                episode_data.actions,
-                pad=pad,
-                jpeg_encoding=self._jpeg_encoding,
-            )
+        new_episode_paths = []
+        try:
+            for episode_data in episodes:
+                episode_id = (
+                    episode_data.id if episode_data.id is not None else total_episodes
+                )
+                episode_metadata: dict = {
+                    "id": episode_id,
+                    "total_steps": len(episode_data.rewards),
+                }
+                if episode_data.seed is not None:
+                    episode_metadata["seed"] = episode_data.seed
+                if episode_data.options is not None:
+                    episode_metadata["options"] = episode_data.options
+                # Fail before any file is written if the metadata can't be stored:
+                # writing the data would replace an existing episode.
+                json.dumps(episode_metadata, cls=NumpyEncoder)
 
-            episode_batch = {
-                "episode_id": np.full(len(observations), episode_id, dtype=np.int32),
-                "observations": observations,
-                "actions": actions,
-                "rewards": np.pad(rewards, ((0, pad))),
-                "terminations": np.pad(terminations, ((0, pad))),
-                "truncations": np.pad(truncations, ((0, pad))),
-            }
-            if episode_data.infos:
-                episode_batch["infos"] = _encode_info(episode_data.infos)
-            episode_batch = pa.RecordBatch.from_pydict(episode_batch)
+                episode_path = self.data_path.joinpath(str(episode_id))
+                if episode_id >= total_episodes and episode_path.exists():
+                    # These files are not in the totals, so they are left over from a
+                    # failed write. The new episode must not inherit their metadata.
+                    self._warn_leftover_episode(episode_id, str(episode_path))
+                    shutil.rmtree(episode_path)
+                if not episode_path.exists():
+                    new_episode_paths.append(episode_path)
+                total_episodes = max(total_episodes, episode_id + 1)
+                observations = _encode_space(
+                    self.observation_space,
+                    episode_data.observations,
+                    jpeg_encoding=self._jpeg_encoding,
+                )
+                rewards = np.asarray(episode_data.rewards).reshape(-1)
+                terminations = np.asarray(episode_data.terminations).reshape(-1)
+                truncations = np.asarray(episode_data.truncations).reshape(-1)
+                pad = len(observations) - len(rewards)
+                actions = _encode_space(
+                    self._action_space,
+                    episode_data.actions,
+                    pad=pad,
+                    jpeg_encoding=self._jpeg_encoding,
+                )
 
-            total_steps += len(rewards)
-            ds.write_dataset(
-                episode_batch,
-                self.data_path,
-                format=self.FORMAT,
-                partitioning=["episode_id"],
-                existing_data_behavior="overwrite_or_ignore",
-                # Without this, threaded writes can store the chunks of a long
-                # episode out of order.
-                preserve_order=True,
+                episode_batch = {
+                    "episode_id": np.full(
+                        len(observations), episode_id, dtype=np.int32
+                    ),
+                    "observations": observations,
+                    "actions": actions,
+                    "rewards": np.pad(rewards, ((0, pad))),
+                    "terminations": np.pad(terminations, ((0, pad))),
+                    "truncations": np.pad(truncations, ((0, pad))),
+                }
+                infos = _encode_info(episode_data.infos) if episode_data.infos else None
+                if infos is not None:
+                    episode_batch["infos"] = infos
+                episode_batch = pa.RecordBatch.from_pydict(episode_batch)
+
+                ds.write_dataset(
+                    episode_batch,
+                    self.data_path,
+                    format=self.FORMAT,
+                    partitioning=["episode_id"],
+                    existing_data_behavior="overwrite_or_ignore",
+                    # Without this, threaded writes can store the chunks of a long
+                    # episode out of order.
+                    preserve_order=True,
+                )
+
+                self.update_episode_metadata([episode_metadata], [episode_id])
+                total_steps += len(rewards)
+
+            self.update_metadata(
+                {
+                    "total_steps": total_steps,
+                    "total_episodes": total_episodes,
+                    "dataset_size": self.get_size(),
+                }
             )
-
-            episode_metadata: dict = {"id": episode_id, "total_steps": len(rewards)}
-            if episode_data.seed is not None:
-                episode_metadata["seed"] = episode_data.seed
-            if episode_data.options is not None:
-                episode_metadata["options"] = episode_data.options
-            self.update_episode_metadata([episode_metadata], [episode_id])
-
-        self.update_metadata(
-            {
-                "total_steps": total_steps,
-                "total_episodes": total_episodes,
-                "dataset_size": self.get_size(),
-            }
-        )
+        except BaseException as error:
+            if self._totals_were_saved(total_steps, total_episodes, error):
+                # The interruption came after the metadata was saved, so the
+                # episodes are stored and counted.
+                raise
+            # The totals do not include these episodes. This also applies to a
+            # KeyboardInterrupt.
+            not_removed = []
+            for episode_path in new_episode_paths:
+                try:
+                    shutil.rmtree(episode_path)
+                except FileNotFoundError:
+                    pass
+                except Exception as cleanup_error:
+                    not_removed.append(f"{episode_path} ({cleanup_error})")
+            if not_removed:
+                error.add_note(
+                    "Minari could not remove the files of the incomplete episodes: "
+                    + ", ".join(not_removed)
+                )
+            raise
 
 
 class ParquetStorage(ArrowStorage):
@@ -285,17 +330,26 @@ def _decode_space(space, values: pa.Array, jpeg_encoding: bool = True):
         return values.to_pylist()
 
 
-def _encode_info(info: dict):
+def _encode_info(info: dict) -> Optional[pa.StructArray]:
+    """Encode infos as a struct array, or return None if they contain no values.
+
+    Nested dictionaries without values are left out: they have no length, and
+    Parquet can't store a struct without fields.
+    """
     arrays, fields = [], []
 
     for key, values in info.items():
         if isinstance(values, dict):
             array = _encode_info(values)
+            if array is None:
+                continue
             arrays.append(array)
             fields.append(pa.field(key, array.type))
 
         elif isinstance(values, tuple):
             array = _encode_info({str(i): v for i, v in enumerate(values)})
+            if array is None:
+                continue
             arrays.append(array)
             fields.append(pa.field(key, array.type))
 
@@ -304,7 +358,6 @@ def _encode_info(info: dict):
         ):
             if isinstance(values, Sequence):
                 values = np.stack(values)
-
             if values.ndim == 1:
                 array = pa.array(values)
                 if pa.types.is_list(array.type):
@@ -325,10 +378,37 @@ def _encode_info(info: dict):
                 fields.append(pa.field(key, struct, metadata={"shape": data_enc}))
 
         else:
-            array = pa.array(list(values))
+            # Let NumPy find the common type of values padded with NaN. Arrow
+            # rejects booleans mixed with NaN and reads large uint64 as negative.
+            # Without NaN, leave the values to Arrow: NumPy can round integers.
+            try:
+                numeric_values = np.asarray(values)
+            except ValueError:
+                numeric_values = None
+            if (
+                numeric_values is not None
+                and numeric_values.ndim == 1
+                and numeric_values.dtype.kind == "f"
+                and np.isnan(numeric_values).any()
+            ):
+                array = pa.array(numeric_values)
+            else:
+                values = list(values)
+                is_bool = [isinstance(value, (bool, np.bool_)) for value in values]
+                if (
+                    any(is_bool)
+                    and not all(is_bool)
+                    and numeric_values is not None
+                    and numeric_values.dtype.kind in "iuf"
+                ):
+                    # Arrow rejects booleans mixed with other numbers.
+                    values = [int(v) if b else v for v, b in zip(values, is_bool)]
+                array = pa.array(values)
             arrays.append(array)
             fields.append(pa.field(key, array.type))
 
+    if not arrays:
+        return None
     return pa.StructArray.from_arrays(arrays, fields=fields)
 
 
@@ -340,6 +420,7 @@ def _decode_info(values: pa.Array):
         else:
             value = np.stack(values.field(i).to_numpy(zero_copy_only=False))
             if field.metadata is not None and b"shape" in field.metadata:
+                # Older versions stored an empty shape for scalars.
                 raw_shape = field.metadata[b"shape"]
                 data_shape = (
                     tuple(int(d) for d in raw_shape.split(b",")) if raw_shape else ()

@@ -19,6 +19,7 @@ from minari.dataset.minari_dataset import MinariDataset, parse_dataset_id
 from minari.dataset.minari_storage import MinariStorage
 from minari.namespace import create_namespace, list_local_namespaces
 from minari.utils import (
+    _check_dataset_id_is_free,
     _generate_dataset_metadata,
     _generate_dataset_path,
     _warn_on_unrecreatable_wrappers,
@@ -84,7 +85,8 @@ class DataCollector(gym.Wrapper):
             env (gym.Env): Gymnasium environment. Its wrappers should inherit from `gymnasium.utils.RecordConstructorArgs`, otherwise `MinariDataset.recover_environment` may fail.
             step_data_callback (type[StepDataCallback], optional): Callback class to edit/update step databefore storing to buffer. Defaults to StepDataCallback.
             episode_metadata_callback (type[EpisodeMetadataCallback], optional): Callback class to add custom metadata to episode group in HDF5 file. Defaults to EpisodeMetadataCallback.
-            record_infos (bool, optional): If True record the info return key of each step. Defaults to False.
+            record_infos (bool, optional): If True, record the info dictionaries from reset and each step. Missing numeric scalars and arrays in these dictionaries and nested dictionaries are filled with NaN, with a warning.
+                Integers and booleans that need padding are stored as float64, and non-numeric values must be present at every step. See the Dataset Standards page for details. Defaults to False.
             observation_space (gym.Space): Observation space of the dataset. The default value is the environment observation space.
             action_space (gym.Space): Action space of the dataset. The default value is the environment action space.
             data_format (str, optional): Data format to store the data in the Minari dataset. If None (defaults), it will use the default format of MinariStorage.
@@ -122,6 +124,7 @@ class DataCollector(gym.Wrapper):
 
         self._record_infos = record_infos
         self._buffer: Optional[EpisodeBuffer] = None
+        self._reset_needed = False
         self._episode_id = 0
         self._reset_storage()
 
@@ -143,8 +146,29 @@ class DataCollector(gym.Wrapper):
     def step(
         self, action: ActType
     ) -> tuple[ObsType, SupportsFloat, bool, bool, dict[str, Any]]:
-        """Gymnasium step method."""
+        """Gymnasium step method.
+
+        If the data of a step can't be recorded, for example because the structure of
+        its info changes or the step data callback fails, this method raises an error.
+        The episode then misses a transition, so :meth:`reset` must be called before
+        the next step. The steps recorded before the error are kept as a truncated
+        episode.
+
+        If a finished episode can't be written to the storage, the error is raised and
+        that episode is discarded. The episodes that are already stored are kept. If
+        the write is interrupted with Ctrl-C, the episode is kept and written later.
+        """
+        if self._reset_needed:
+            raise gym.error.ResetNeeded(
+                "Call `reset()` before the next `step()`. The current episode can't "
+                "continue, because a step was not recorded or because the episode was "
+                "already closed."
+            )
+
         obs, rew, terminated, truncated, info = self.env.step(action)
+        # The environment has advanced. If anything below fails, the transition is
+        # missing and the episode can't continue.
+        self._reset_needed = True
 
         step_data = self._step_data_callback(
             env=self.env,
@@ -170,17 +194,19 @@ class DataCollector(gym.Wrapper):
         assert self._buffer is not None
         if not self._record_infos:
             step_data["info"] = {}
-        self._buffer = self._buffer.add_step_data(step_data)
+        self._buffer = self._buffer.add_step_data(
+            step_data, store_none=self._storage.CAN_STORE_NONE
+        )
 
         if step_data["terminated"] or step_data["truncated"]:
-            self._storage.update_episodes([self._buffer])
-            self._episode_id += 1
+            self._flush_to_storage()
             self._buffer = EpisodeBuffer(
                 id=self._episode_id,
                 observations=step_data["observation"],
-                infos=step_data["info"],
+                infos=_copy_containers(step_data["info"]),
             )
 
+        self._reset_needed = False
         return obs, rew, terminated, truncated, info
 
     def reset(
@@ -224,8 +250,9 @@ class DataCollector(gym.Wrapper):
             seed=seed,
             options=options,
             observations=step_data["observation"],
-            infos=step_data["info"] if self._record_infos else None,
+            infos=_copy_containers(step_data["info"]) if self._record_infos else None,
         )
+        self._reset_needed = False
         return obs, info
 
     def add_to_dataset(self, dataset: MinariDataset):
@@ -297,7 +324,9 @@ class DataCollector(gym.Wrapper):
         if namespace is not None and namespace not in list_local_namespaces():
             create_namespace(namespace)
 
-        dataset_path = _generate_dataset_path(dataset_id)
+        # Check the arguments before writing the open episode, so that a bad call
+        # does not end the episode.
+        _check_dataset_id_is_free(dataset_id)
         metadata: Dict[str, Any] = _generate_dataset_metadata(
             dataset_id,
             copy.deepcopy(self.env.spec),
@@ -314,28 +343,59 @@ class DataCollector(gym.Wrapper):
             requirements,
         )
 
+        # Write the open episode before creating the dataset directory: if the write
+        # fails, the same dataset ID can be used again.
+        self._flush_to_storage()
+        dataset_path = _generate_dataset_path(dataset_id)
         self._save_to_disk(dataset_path, metadata)
         return MinariDataset(dataset_path)
 
     def _flush_to_storage(self):
-        if self._buffer is not None and len(self._buffer) > 0:
-            if not self._buffer.terminations[-1]:
-                self._buffer.truncations[-1] = True
-            self._storage.update_episodes([self._buffer])
+        # Clear the buffer first: an episode that can't be written must not block the
+        # following ones.
+        buffer, self._buffer = self._buffer, None
+        self._reset_needed = True
+        if buffer is not None and len(buffer) > 0:
+            if not buffer.terminations[-1]:
+                buffer.truncations[-1] = True
+            try:
+                self._storage.update_episodes([buffer])
+            except BaseException as error:
+                if self._episode_is_stored():
+                    # The error came after the metadata was saved, for example a
+                    # Ctrl-C, so the write completed.
+                    self._episode_id += 1
+                elif isinstance(error, Exception):
+                    error.add_note(
+                        "Minari could not write this episode and discarded it. The "
+                        "episodes that are already stored are kept. Call `reset()` to "
+                        "collect a new episode, or `create_dataset()` to save the "
+                        "stored episodes."
+                    )
+                else:
+                    # The episode is valid, but the write was interrupted, for
+                    # example by Ctrl-C. Keep it, so that the next flush writes it.
+                    self._buffer = buffer
+                raise
             self._episode_id += 1
-        self._buffer = None
+
+    def _episode_is_stored(self) -> bool:
+        try:
+            return self._storage.total_episodes > self._episode_id
+        except Exception:
+            return False
 
     def _save_to_disk(
         self, path: str | os.PathLike, dataset_metadata: Dict[str, Any] = {}
     ):
-        """Save all in-memory buffer data and move temporary files to a permanent location in disk.
+        """Move temporary files to a permanent location in disk.
+
+        Call :meth:`_flush_to_storage` first to write the open episode.
 
         Args:
             path (str): path to store the dataset, e.g.: '/home/foo/datasets/data'
             dataset_metadata (Dict, optional): additional metadata to add to the dataset file. Defaults to {}.
         """
-        self._flush_to_storage()
-
         assert (
             "observation_space" not in dataset_metadata.keys()
         ), "'observation_space' is not allowed as an optional key."
@@ -369,16 +429,16 @@ class DataCollector(gym.Wrapper):
         shutil.rmtree(self._tmp_dir.name)
 
 
-def _check_infos_same_shape(info_1: dict, info_2: dict):
-    if info_1.keys() != info_2.keys():
-        return False
-    for key in info_1.keys():
-        if type(info_1[key]) is not type(info_2[key]):
-            return False
-        if isinstance(info_1[key], dict):
-            return _check_infos_same_shape(info_1[key], info_2[key])
-        elif isinstance(info_1[key], np.ndarray):
-            return (info_1[key].shape == info_2[key].shape) and (
-                info_1[key].dtype == info_2[key].dtype
-            )
-    return True
+def _copy_containers(info: Any) -> Any:
+    """Copy nested dictionaries and tuples, but not the values in them.
+
+    The environment can reuse the same dictionary for the info of the next step.
+    """
+    if isinstance(info, dict):
+        result = copy.copy(info)
+        for key, value in info.items():
+            result[key] = _copy_containers(value)
+        return result
+    if type(info) is tuple:
+        return tuple(_copy_containers(value) for value in info)
+    return info

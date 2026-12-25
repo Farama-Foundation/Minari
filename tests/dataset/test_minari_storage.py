@@ -1,5 +1,8 @@
+import io
 import json
 import os
+import pathlib
+import shutil
 from collections import OrderedDict
 from dataclasses import replace
 
@@ -13,6 +16,7 @@ import minari
 from minari import DataCollector
 from minari.data_collector.callbacks.step_callback import StepData
 from minari.data_collector.episode_buffer import EpisodeBuffer
+from minari.dataset import minari_storage
 from minari.dataset._storages import get_storage_keys
 from minari.dataset.minari_storage import MinariStorage
 from tests.common import (
@@ -673,6 +677,150 @@ def test_update_from_storage_selection(tmp_path, data_format, selection):
     assert source.total_steps == 9
 
 
+def _simple_episode(num_steps, **kwargs):
+    return EpisodeBuffer(
+        observations=[np.zeros(1, dtype=np.float32)] * (num_steps + 1),
+        actions=[np.zeros(1, dtype=np.float32)] * num_steps,
+        rewards=[float(num_steps)] * num_steps,
+        terminations=[False] * num_steps,
+        truncations=[False] * (num_steps - 1) + [True],
+        **kwargs,
+    )
+
+
+def _simple_storage(path, data_format):
+    space = spaces.Box(-1, 1, shape=(1,), dtype=np.float32)
+    return MinariStorage.new(
+        path, observation_space=space, action_space=space, data_format=data_format
+    )
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_failed_batch_is_removed(tmp_path, data_format):
+    """If one episode can't be written, no new episode of the batch is stored."""
+    storage = _simple_storage(tmp_path, data_format)
+    storage.update_episodes([_simple_episode(1)])
+    good = _simple_episode(3, seed=7, options={"a": 1})
+    bad = _simple_episode(2, infos={"x": [object()] * 3})
+    with pytest.raises(Exception):
+        storage.update_episodes([good, bad])
+    assert (storage.total_episodes, storage.total_steps) == (1, 1)
+
+    storage.update_episodes([_simple_episode(2), _simple_episode(4)])
+    assert (storage.total_episodes, storage.total_steps) == (3, 7)
+    episodes = storage.get_episodes(range(3))
+    assert [len(episode["rewards"]) for episode in episodes] == [1, 2, 4]
+    for metadata in storage.get_episode_metadata(range(3)):
+        assert "seed" not in metadata
+        assert "options" not in metadata
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_failed_write_keeps_existing_episode(tmp_path, data_format):
+    """A write to a stored episode with options that can't be saved changes nothing."""
+    storage = _simple_storage(tmp_path, data_format)
+    storage.update_episodes([_simple_episode(2)])
+    with pytest.raises(Exception):
+        storage.update_episodes([_simple_episode(3, id=0, options={"a": object()})])
+    assert (storage.total_episodes, storage.total_steps) == (1, 2)
+    assert len(list(storage.get_episodes([0]))[0]["rewards"]) == 2
+    metadata = list(storage.get_episode_metadata([0]))[0]
+    assert metadata["total_steps"] == 2
+    assert "options" not in metadata
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_leftover_episode_files_are_not_reused(tmp_path, data_format):
+    """A new episode replaces an episode that is not in the totals, such as after a crash."""
+    storage = _simple_storage(tmp_path, data_format)
+    storage.update_episodes([_simple_episode(2, seed=7)])
+    storage.update_metadata({"total_episodes": 0, "total_steps": 0})
+    with pytest.warns(UserWarning, match="removed the data of episode 0"):
+        storage.update_episodes([_simple_episode(3)])
+    assert (storage.total_episodes, storage.total_steps) == (1, 3)
+    assert len(list(storage.get_episodes([0]))[0]["rewards"]) == 3
+    assert "seed" not in list(storage.get_episode_metadata([0]))[0]
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_failed_cleanup_does_not_block_later_episodes(
+    tmp_path, data_format, monkeypatch
+):
+    """Episodes are stored again after a failed write that also fails to clean up."""
+    storage = _simple_storage(tmp_path, data_format)
+
+    def fail(*args, **kwargs):
+        raise OSError("disk error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(MinariStorage, "update_metadata", fail)
+        patch.setattr(shutil, "rmtree", fail)
+        if data_format == "hdf5":
+            patch.setattr(type(storage), "_remove_episodes", fail)
+        with pytest.raises(OSError) as error:
+            storage.update_episodes([_simple_episode(2, seed=7)])
+    assert any("could not remove" in note for note in error.value.__notes__)
+
+    with pytest.warns(UserWarning, match="removed the data of episode 0"):
+        storage.update_episodes([_simple_episode(3, seed=8)])
+    storage.update_episodes([_simple_episode(1)])
+    assert (storage.total_episodes, storage.total_steps) == (2, 4)
+    episodes = storage.get_episodes(range(2))
+    assert [len(episode["rewards"]) for episode in episodes] == [3, 1]
+    seeds = [metadata.get("seed") for metadata in storage.get_episode_metadata([0, 1])]
+    assert seeds == [8, None]
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_interrupt_after_metadata_is_saved(tmp_path, data_format, monkeypatch):
+    """An interruption after the totals are saved does not remove the episode."""
+    storage = _simple_storage(tmp_path, data_format)
+    update_metadata = MinariStorage.update_metadata
+
+    def save_then_interrupt(self, metadata):
+        update_metadata(self, metadata)
+        if "total_steps" in metadata:
+            raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(MinariStorage, "update_metadata", save_then_interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            storage.update_episodes([_simple_episode(2)])
+
+    assert (storage.total_episodes, storage.total_steps) == (1, 2)
+    assert len(list(storage.get_episodes([0]))[0]["rewards"]) == 2
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_failed_metadata_write_keeps_metadata(tmp_path, data_format, monkeypatch):
+    """A metadata write that stops halfway does not damage the previous file."""
+    storage = _simple_storage(tmp_path, data_format)
+    storage.update_episodes([_simple_episode(2)])
+    files = sorted(tmp_path.iterdir())
+
+    class FullDiskFile(io.StringIO):
+        def __init__(self, path):
+            super().__init__()
+            self.file = open(path, "w")
+
+        def write(self, text):
+            self.file.write(text[: len(text) // 2])
+            self.file.close()
+            raise OSError("No space left on device")
+
+    def fake_open(path, mode="r", **kwargs):
+        if "w" in mode or "x" in mode:
+            return FullDiskFile(path)
+        return open(path, mode, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(minari_storage, "open", fake_open, raising=False)
+        with pytest.raises(OSError, match="No space"):
+            storage.update_metadata({"description": "new"})
+    assert (storage.total_episodes, storage.total_steps) == (1, 2)
+    assert sorted(tmp_path.iterdir()) == files
+
+
 @pytest.mark.parametrize("data_format", get_storage_keys())
 def test_scalar_and_1d_ndarray_infos_round_trip_and_copy(tmp_path, data_format):
     """Round-trip 1D ndarray and 0D ndarray infos, and copy scalar infos between storages."""
@@ -753,3 +901,78 @@ def test_ragged_object_array_info_rejected_on_write(tmp_path, data_format):
     with pytest.raises(ValueError, match="ragged"):
         storage.update_episodes([buffer])
     assert storage.total_episodes == 0
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_unreadable_totals_keep_episode_files(tmp_path, data_format, monkeypatch):
+    """If the totals can't be read after a failed write, the files are kept."""
+    storage = _simple_storage(tmp_path, data_format)
+    update_metadata = MinariStorage.update_metadata
+    total_steps = MinariStorage.total_steps
+    broken = False
+
+    def fail_totals(self, metadata):
+        nonlocal broken
+        if "total_steps" in metadata:
+            broken = True
+            raise OSError("disk error")
+        update_metadata(self, metadata)
+
+    def read_total_steps(self):
+        if broken:
+            raise OSError("metadata unreadable")
+        return total_steps.fget(self)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(MinariStorage, "update_metadata", fail_totals)
+        patch.setattr(MinariStorage, "total_steps", property(read_total_steps))
+        with pytest.raises(OSError, match="disk error") as error:
+            storage.update_episodes([_simple_episode(2)])
+    assert any("could not read the metadata" in n for n in error.value.__notes__)
+    if data_format == "hdf5":
+        import h5py
+
+        with h5py.File(tmp_path / "main_data.hdf5") as file:
+            assert "episode_0" in file
+    else:
+        assert (tmp_path / "0").exists()
+
+    # The metadata does not count the kept files, so the next write replaces them.
+    assert (storage.total_episodes, storage.total_steps) == (0, 0)
+    with pytest.warns(UserWarning, match="removed the data of episode 0"):
+        storage.update_episodes([_simple_episode(3)])
+    assert (storage.total_episodes, storage.total_steps) == (1, 3)
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_stale_temporary_metadata_files_are_ignored(tmp_path, data_format):
+    """A temporary file that a crash leaves behind does not break the dataset."""
+    storage = _simple_storage(tmp_path, data_format)
+    storage.update_episodes([_simple_episode(2)])
+    folders = [tmp_path] + ([] if data_format == "hdf5" else [tmp_path / "0"])
+    for folder in folders:
+        (folder / ".metadata.json.0123456789abcdef.tmp").write_text('{"trunc')
+
+    storage.update_episodes([_simple_episode(3)])
+    storage.update_metadata({"description": "new"})
+    episodes = list(storage.get_episodes(range(2)))
+    assert [len(episode["rewards"]) for episode in episodes] == [2, 3]
+
+
+def test_metadata_write_uses_unique_temporary_files(tmp_path, monkeypatch):
+    """Two writers don't share a temporary file, and none is left behind."""
+    paths = []
+    real_replace = os.replace
+
+    def record_replace(source, destination):
+        paths.append(pathlib.Path(source).name)
+        real_replace(source, destination)
+
+    monkeypatch.setattr(minari_storage.os, "replace", record_replace)
+    target = tmp_path / "metadata.json"
+    minari_storage.write_json_atomic(target, "{}")
+    minari_storage.write_json_atomic(target, '{"a": 1}')
+    assert len(set(paths)) == 2
+    assert all(name.startswith(".metadata.json.") for name in paths)
+    assert [path.name for path in tmp_path.iterdir()] == ["metadata.json"]
+    assert json.loads(target.read_text()) == {"a": 1}

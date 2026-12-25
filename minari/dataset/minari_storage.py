@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import secrets
 import warnings
 from abc import ABC, abstractmethod
 from typing import Any, Callable, Dict, Iterable, Optional, Union
@@ -23,6 +24,9 @@ class MinariStorage(ABC):
     """Class that handles disk access to the data."""
 
     FORMAT: str
+    # Whether the storage can store a None info value, such as a string that is None
+    # at reset.
+    CAN_STORE_NONE: bool = True
 
     def __init__(
         self,
@@ -264,8 +268,42 @@ class MinariStorage(ABC):
             )
 
         saved_metadata.update(metadata)
-        with open(self.data_path.joinpath(METADATA_FILE_NAME), "w") as file:
-            json.dump(saved_metadata, file, default=_json_converter)
+        write_json_atomic(
+            self.data_path.joinpath(METADATA_FILE_NAME),
+            json.dumps(saved_metadata, default=_json_converter),
+        )
+
+    def _totals_were_saved(
+        self, total_steps: int, total_episodes: int, error: BaseException
+    ) -> bool:
+        """Return whether the saved metadata may already have these totals.
+
+        A write that is interrupted, for example by Ctrl-C, after the metadata is
+        replaced has stored its episodes, so they must not be removed. If the
+        metadata can't be read, the episodes are kept and a note is added to
+        ``error``: the next write removes them if the metadata does not count them.
+        """
+        try:
+            return (
+                self.total_steps == total_steps
+                and self.total_episodes == total_episodes
+            )
+        except Exception as read_error:
+            error.add_note(
+                f"Minari could not read the metadata in {self.data_path} to check if "
+                f"the episodes were stored, so it kept their files: {read_error!r}"
+            )
+            return True
+
+    def _warn_leftover_episode(self, episode_id: int, location: str):
+        warnings.warn(
+            f"Minari removed the data of episode {episode_id} from {location} before "
+            f"writing a new episode {episode_id}. The dataset metadata counts "
+            f"{self.total_episodes} episodes, so this data is left over from a write "
+            "that failed or was interrupted.",
+            UserWarning,
+            stacklevel=3,
+        )
 
     @abstractmethod
     def update_episode_metadata(
@@ -331,7 +369,19 @@ class MinariStorage(ABC):
         Args:
             episodes (Iterable[EpisodeBuffer]): list of episodes buffer.
             They must contain the keys specified in EpsiodeData dataclass, except for `id` which is optional.
-            If `id` is specified and exists, the new data is appended to the one in the storage.
+            If `id` is specified and exists, HDF5 appends the new data to the episode.
+            Arrow and Parquet replace the data of the episode, but still add its steps
+            to ``total_steps``.
+
+        If this method raises an error, the totals in the metadata don't count any of
+        the new episodes, and their files are removed where possible. The one
+        exception is an interruption, such as Ctrl-C, after the metadata is saved:
+        then all the episodes are stored. Data already written to episodes that existed
+        before the call is not restored.
+
+        Files of an episode that the totals don't count are left over from a failed
+        write or a crash. When a new episode gets the same id, this method removes
+        those files with a warning.
         """
         ...
 
@@ -424,6 +474,28 @@ class MinariStorage(ABC):
     def action_space(self) -> gym.Space:
         """Action space of the dataset."""
         return self._action_space
+
+
+def write_json_atomic(path: pathlib.Path, text: str):
+    """Replace the file at ``path`` with ``text`` in one operation.
+
+    If the write fails, for example because the disk is full or the system crashes,
+    the previous file stays readable. Serialize the data before calling this
+    function, so that an error in the data can't leave a partial file.
+    """
+    # A unique name, so that two processes don't write to the same temporary file.
+    # The leading dot makes Arrow ignore a file that a crash leaves behind.
+    temporary_path = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
+    try:
+        with open(temporary_path, "x") as file:
+            file.write(text)
+            file.flush()
+            # Without this, a system crash after the rename can leave an empty file.
+            os.fsync(file.fileno())
+        os.replace(temporary_path, path)
+    except BaseException:
+        temporary_path.unlink(missing_ok=True)
+        raise
 
 
 def _json_converter(obj: Any):
