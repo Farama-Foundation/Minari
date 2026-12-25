@@ -12,7 +12,7 @@ try:
     import google.cloud.storage as gcp_storage
     from tqdm import tqdm
 except ImportError:
-    raise ImportError(
+    raise ImportError(  # noqa: B904
         'google-cloud-storage or tqdm are not installed. Please install it using `pip install "minari[gcs]"`'
     )
 

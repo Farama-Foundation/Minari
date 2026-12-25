@@ -1,7 +1,7 @@
 ---
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: v6.0.0
     hooks:
       - id: check-symlinks
       - id: destroyed-symlinks
@@ -18,71 +18,23 @@ repos:
       - id: debug-statements
       - id: mixed-line-ending
         args: [ --fix=lf ]
-  - repo: https://github.com/python/black
-    rev: 24.8.0
-    hooks:
-      - id: black
   - repo: https://github.com/codespell-project/codespell
-    rev: v2.3.0
+    rev: v2.4.1
     hooks:
       - id: codespell
         args:
           - --skip=*.css,*.js,*.map,*.scss,*svg
-  - repo: https://github.com/PyCQA/flake8
-    rev: 7.1.1
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.10
     hooks:
-      - id: flake8
-        args:
-          - '--per-file-ignores=*/__init__.py:F401
-            docs/tutorials/using_datasets/behavioral_cloning.py:E999
-            docs/tutorials/using_datasets/IQL_torchrl.py:E402,E501,E703,F401
-            docs/_scripts/gen_dataset_md.py:E221,E222,E231,E272'
-          - --extend-ignore=E203,W604
-          - --max-complexity=205
-          - --max-line-length=300
-          - --show-source
-          - --statistics
-  - repo: https://github.com/PyCQA/isort
-    rev: 5.13.2
+      - id: ruff-check
+        args: [ --fix ]
+      - id: ruff-format
+  - repo: https://github.com/astral-sh/ty-pre-commit
+    rev: v0.0.54
     hooks:
-      - id: isort
-        args: ["--profile", "black"]
-        exclude: "docs/tutorials/using_datasets/IQL_torchrl.py"
-  - repo: https://github.com/asottile/pyupgrade
-    rev: v3.21.2
-    hooks:
-      - id: pyupgrade
-        # TODO: remove `--keep-runtime-typing` option
-        args: ["--py37-plus", "--keep-runtime-typing"]
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
-    hooks:
-      - id: mixed-line-ending
-        args: ["--fix=lf"]
-  - repo: https://github.com/pycqa/pydocstyle
-    rev: 6.3.0
-    hooks:
-      - id: pydocstyle
-        args:
-          - --source
-          - --explain
-          - --convention=google
-          - --count
-          # TODO: Remove ignoring rules D101, D102, D103, D105
-          - --add-ignore=D100,D107,D101,D102,D103,D105
-        exclude: "__init__.py$|^docs"
-        additional_dependencies: ["toml"]
-  - repo: local
-    hooks:
-      - id: pyright
-        name: pyright
-        entry: pyright
-        language: node
-        pass_filenames: false
-        types: [python]
-        additional_dependencies: ["pyright@1.1.305"]
-        args:
-          - --project=pyproject.toml
+      - id: ty
+        args: [ --isolated ]  # Avoid creating a uv.lock or modifying the local environment.
   - repo: https://github.com/python-jsonschema/check-jsonschema
     rev: 0.40.0
     hooks:

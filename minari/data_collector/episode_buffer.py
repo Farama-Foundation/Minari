@@ -32,7 +32,7 @@ class EpisodeBuffer:
         try:
             import jax.tree_util as jtu
         except ImportError:
-            raise ImportError(
+            raise ImportError(  # noqa: B904
                 'jax is not installed. Please install it using `pip install "minari[create]"`'
             )
 

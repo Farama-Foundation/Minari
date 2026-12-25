@@ -304,8 +304,8 @@ def _get_group_info(group_entry) -> dict:
 
 
 def generate_community_page(
-    yaml_path=DATASET_FOLDER.joinpath("community", "community.yaml"),
-    out_md=DATASET_FOLDER.joinpath("community", "index.md"),
+    yaml_path=DATASET_FOLDER / "community" / "community.yaml",
+    out_md=DATASET_FOLDER / "community" / "index.md",
 ):
     if not os.path.exists(yaml_path):
         raise FileNotFoundError(f"YAML file not found: {yaml_path}")

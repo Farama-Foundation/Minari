@@ -9,7 +9,7 @@ try:
     from huggingface_hub import HfApi
     from huggingface_hub.errors import EntryNotFoundError
 except ImportError:
-    raise ImportError(
+    raise ImportError(  # noqa: B904
         'huggingface_hub is not installed. Please install it using `pip install "minari[hf]"`'
     )
 
@@ -22,7 +22,6 @@ _NAMESPACE_METADATA_FILENAME = "namespace_metadata.json"
 
 
 class HuggingFaceStorage(CloudStorage):
-
     def __init__(self, name: str, token: Optional[str] = None) -> None:
         self.name = name
         self._api = HfApi(token=token)

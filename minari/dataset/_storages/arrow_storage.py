@@ -15,7 +15,7 @@ try:
     import pyarrow as pa
     import pyarrow.dataset as ds
 except ImportError:
-    raise ImportError(
+    raise ImportError(  # noqa: B904
         'pyarrow is not installed. Please install it using `pip install "minari[arrow]"`'
     )
 

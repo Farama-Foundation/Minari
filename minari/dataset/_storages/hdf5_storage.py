@@ -17,7 +17,7 @@ from minari.dataset.minari_storage import MinariStorage, is_image_space
 try:
     import h5py
 except ImportError:
-    raise ImportError(
+    raise ImportError(  # noqa: B904
         'h5py is not installed. Please install it using `pip install "minari[hdf5]"`'
     )
 
@@ -162,9 +162,9 @@ class HDF5Storage(MinariStorage):
             for eps_buff in episodes:
                 total_episodes = len(file.keys())
                 episode_id = eps_buff.id if eps_buff.id is not None else total_episodes
-                assert (
-                    episode_id <= total_episodes
-                ), "Invalid episode id; ids must be sequential."
+                assert episode_id <= total_episodes, (
+                    "Invalid episode id; ids must be sequential."
+                )
                 episode_group = _get_from_h5py(file, f"episode_{episode_id}")
                 episode_group.attrs["id"] = episode_id
                 if eps_buff.seed is not None:

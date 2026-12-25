@@ -30,9 +30,9 @@ _registry: Dict[str, Callable[[], Type[MinariStorage]]] = {
 
 def get_minari_storage(storage_type: str) -> Type[MinariStorage]:
     storage = _registry[storage_type]()
-    assert (
-        storage.FORMAT == storage_type
-    ), f"Storage type mismatch: {storage.FORMAT} != {storage_type}"
+    assert storage.FORMAT == storage_type, (
+        f"Storage type mismatch: {storage.FORMAT} != {storage_type}"
+    )
     return storage
 
 

@@ -1,1 +1,1 @@
-from minari.storage.datasets_root_dir import get_dataset_path
+from minari.storage.datasets_root_dir import get_dataset_path as get_dataset_path
