@@ -24,3 +24,20 @@ jobs:
             --tag minari-docker .
       - name: Run tests
         run: docker run minari-docker pytest tests/* -k "not test_docs.py and not integrations"
+
+  build-necessary:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.15']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install Minari without extras
+        run: pip install . pytest
+      - name: Run tests against the installed wheel
+        # Keep both Python and pytest from adding the checkout to sys.path.
+        run: python -I -m pytest --import-mode=importlib tests/test_hosting.py tests/utils/test_temporary_envs.py
