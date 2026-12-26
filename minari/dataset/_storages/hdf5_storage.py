@@ -112,6 +112,7 @@ class HDF5Storage(MinariStorage):
             result = map(lambda string: string.decode("utf-8"), hdf_ref[()])
             return list(result)
         elif self._jpeg_encoding and is_image_space(space):
+            assert isinstance(hdf_ref, h5py.Dataset)
             jpeg_bytes_list = hdf_ref[()]
             first_image = np.array(
                 Image.open(io.BytesIO(jpeg_bytes_list[0])), dtype=np.uint8
@@ -267,9 +268,7 @@ def _add_episode_to_group(
             dtype = None
             if all(map(lambda elem: isinstance(elem, str), data)):
                 dtype = h5py.string_dtype(encoding="utf-8")
-            dshape = ()
-            if hasattr(data[0], "shape"):
-                dshape = data[0].shape
+            dshape = getattr(next(iter(data), None), "shape", ())
 
             episode_group.create_dataset(
                 key, data=data, dtype=dtype, chunks=True, maxshape=(None, *dshape)
@@ -288,7 +287,12 @@ def _decode_info(info_group: h5py.Group) -> Dict:
         if isinstance(value, h5py.Group):
             result[key] = _decode_info(value)
         elif isinstance(value, h5py.Dataset):
-            result[key] = value[()]
+            # str is stored as UTF-8; bytes are stored as ASCII and must stay bytes
+            string_info = h5py.check_string_dtype(value.dtype)
+            if string_info is not None and string_info.encoding == "utf-8":
+                result[key] = value.asstr()[()]
+            else:
+                result[key] = value[()]
         else:
             raise ValueError(
                 "Infos are in an unsupported format; see Minari documentation for supported formats."
