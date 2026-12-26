@@ -277,7 +277,15 @@ def _decode_space(space, values: pa.Array, jpeg_encoding: bool = True):
         return jpeg_images
 
     elif isinstance(space, _FIXEDLIST_SPACES):
-        data = np.stack(values.to_numpy(zero_copy_only=False))
+        # flatten() respects slices (e.g. the unpadded actions) but skips null rows.
+        if (
+            isinstance(values, pa.FixedSizeListArray)
+            and len(values)
+            and not values.null_count
+        ):
+            data = values.flatten().to_numpy(zero_copy_only=False, writable=True)
+        else:
+            data = np.stack(values.to_numpy(zero_copy_only=False))
         return data.reshape(-1, *space.shape)
     elif isinstance(space, gym.spaces.Discrete):
         return values.to_numpy()
