@@ -48,6 +48,18 @@ class ArrowStorage(MinariStorage):
     ) -> MinariStorage:
         return cls(data_path, observation_space, action_space, jpeg_encoding)
 
+    def _write_episode_metadata(self, episode_id: str, new_metadata: Dict) -> None:
+        """Merge one episode's metadata without scanning the entire dataset."""
+        metadata_path = self.data_path.joinpath(episode_id, "metadata.json")
+
+        metadata = {}
+        if metadata_path.exists():
+            with open(metadata_path) as file:
+                metadata = json.load(file)
+        metadata.update(new_metadata)
+        with open(metadata_path, "w") as file:
+            json.dump(metadata, file, cls=NumpyEncoder)
+
     def update_episode_metadata(
         self, metadatas: Iterable[Dict], episode_indices: Optional[Iterable] = None
     ):
@@ -62,15 +74,7 @@ class ArrowStorage(MinariStorage):
                 raise ValueError("Metadatas and episode_indices have different lengths")
 
             assert isinstance(new_metadata, dict)
-            metadata_path = self.data_path.joinpath(str(episode_id), "metadata.json")
-
-            metadata = {}
-            if metadata_path.exists():
-                with open(metadata_path) as file:
-                    metadata = json.load(file)
-            metadata.update(new_metadata)
-            with open(metadata_path, "w") as file:
-                json.dump(metadata, file, cls=NumpyEncoder)
+            self._write_episode_metadata(str(episode_id), new_metadata)
 
         self.update_metadata({"dataset_size": self.get_size()})
 
@@ -178,7 +182,8 @@ class ArrowStorage(MinariStorage):
                 episode_metadata["seed"] = episode_data.seed
             if episode_data.options is not None:
                 episode_metadata["options"] = episode_data.options
-            self.update_episode_metadata([episode_metadata], [episode_id])
+            # The dataset size is refreshed once after the batch.
+            self._write_episode_metadata(str(episode_id), episode_metadata)
 
         self.update_metadata(
             {
