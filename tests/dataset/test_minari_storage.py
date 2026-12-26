@@ -483,6 +483,49 @@ def test_apply(tmp_dataset_dir, data_format):
         assert np.array(episodes[i].actions).sum() == result
 
 
+@pytest.mark.parametrize("data_format", ["arrow", "parquet"])
+def test_batch_write_scans_dataset_size_once(tmp_dataset_dir, data_format, monkeypatch):
+    """Writing more episodes should not rescan the growing dataset for each one."""
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=spaces.Discrete(3),
+        action_space=spaces.Discrete(2),
+        data_format=data_format,
+    )
+    scans = 0
+
+    def track_size():
+        nonlocal scans
+        scans += 1
+        return float(scans)
+
+    monkeypatch.setattr(storage, "get_size", track_size)
+    episode = EpisodeBuffer(
+        observations=[0, 1, 2],
+        actions=[0, 1],
+        rewards=[1.0, 2.0],
+        terminations=[False, True],
+        truncations=[False, False],
+    )
+    storage.update_episodes(replace(episode, seed=i) for i in range(4))
+
+    assert scans == 1
+    assert storage.metadata["dataset_size"] == 1.0
+    assert storage.total_episodes == 4
+    assert storage.total_steps == 8
+    assert list(storage.get_episode_metadata(range(4))) == [
+        {"id": i, "seed": i, "total_steps": 2} for i in range(4)
+    ]
+
+    # A standalone metadata update still needs to refresh the size and merge keys.
+    storage.update_episode_metadata([{"score": 3.0}], episode_indices=[1])
+    assert scans == 2
+    assert storage.metadata["dataset_size"] == 2.0
+    assert list(storage.get_episode_metadata([1])) == [
+        {"id": 1, "seed": 1, "total_steps": 2, "score": 3.0}
+    ]
+
+
 @pytest.mark.parametrize("data_format", get_storage_keys())
 def test_episode_metadata(tmp_dataset_dir, data_format):
     action_space = spaces.Box(-1, 1, shape=(10,))
