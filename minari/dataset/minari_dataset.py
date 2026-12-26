@@ -16,6 +16,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import Version
 
 from minari.data_collector.episode_buffer import EpisodeBuffer
+from minari.dataset._env_spec import resolve_env_spec
 from minari.dataset.episode_data import EpisodeData
 from minari.dataset.minari_storage import MinariStorage, PathLike
 
@@ -34,7 +35,7 @@ def parse_dataset_id(dataset_id: str) -> tuple[str | None, str, int]:
     Returns:
         A tuple of namespace, dataset name and version number
     Raises:
-        Error: If the dataset id is not valid dataset regex
+        ValueError: If the dataset id is not valid dataset regex
     """
     match = DATASET_ID_RE.fullmatch(dataset_id)
     if not match:
@@ -42,6 +43,11 @@ def parse_dataset_id(dataset_id: str) -> tuple[str | None, str, int]:
             f"Malformed dataset ID: {dataset_id}. (IDs must be of the form (namespace/)(dataset_name)-v(version). The namespace is optional.)"
         )
     namespace, dataset_name, version = match.group("namespace", "dataset", "version")
+
+    if version is None:
+        raise ValueError(
+            f"Malformed dataset ID: {dataset_id}. (IDs must be of the form (namespace/)(dataset_name)-v(version). The namespace is optional.)"
+        )
 
     version = int(version)
 
@@ -178,6 +184,10 @@ class MinariDataset:
     def recover_environment(self, eval_env: bool = False, **kwargs) -> gym.Env:
         """Recover the Gymnasium environment used to create the dataset.
 
+        The environment and any additional wrappers must be registered locally.
+        Recovery passes the saved constructor arguments to the registered
+        environment. Review those arguments before recovering an unfamiliar dataset.
+
         Args:
             eval_env (bool): if True, the returned Gymnasium environment will be that intended to be used for evaluation. If no eval_env was specified when creating the dataset, the returned environment will be the same as the one used for creating the dataset. Default False.
             **kwargs: any other parameter that you want to pass to the `gym.make` function.
@@ -206,17 +216,18 @@ class MinariDataset:
                         f'We recommend to install the required version with `pip install "{req_str}"`'
                     )
 
-        if eval_env:
-            if self._eval_env_spec is not None:
-                return gym.make(self._eval_env_spec, **kwargs)
+        spec = self.env_spec
+        if eval_env and self._eval_env_spec is not None:
+            spec = self._eval_env_spec
+        elif eval_env:
             logging.info(
                 f"`eval_env` has been set to True but the dataset {self._dataset_id} doesn't provide an evaluation environment. Instead, the environment used for collecting the data will be returned: {self._env_spec}"
             )
 
-        if self.env_spec is None:
+        if spec is None:
             raise ValueError("Environment cannot be recovered when env_spec is None")
 
-        return gym.make(self.env_spec, **kwargs)
+        return gym.make(resolve_env_spec(spec), **kwargs)
 
     def set_seed(self, seed: int):
         """Set seed for random episode sampling generator."""
@@ -249,6 +260,26 @@ class MinariDataset:
         filtered_indices = self.episode_indices[list(mask)]
         return MinariDataset(self.storage, episode_indices=filtered_indices)
 
+    def filter_episodes_by_metadata(
+        self, condition: Callable[[dict], bool]
+    ) -> MinariDataset:
+        """Select episodes using stored statistics or custom episode metadata.
+
+        Only metadata for episodes in this view is read. For conditions that need
+        observations, actions, or individual rewards, use :meth:`filter_episodes`.
+
+        Args:
+            condition: Predicate on the metadata dictionary for one episode.
+        """
+        metadata = self.iterate_episode_metadata()
+        try:
+            mask = np.fromiter(map(condition, metadata), dtype=bool)
+        finally:
+            close = getattr(metadata, "close", None)
+            if close is not None:
+                close()
+        return MinariDataset(self.storage, episode_indices=self.episode_indices[mask])
+
     def sample_episodes(self, n_episodes: int) -> Iterable[EpisodeData]:
         """Sample n number of episodes from the dataset.
 
@@ -277,6 +308,26 @@ class MinariDataset:
         assert episode_indices is not None
         episodes_data = self.storage.get_episodes(episode_indices)
         return map(lambda data: EpisodeData(**data), episodes_data)
+
+    def iterate_episode_metadata(
+        self, episode_indices: Iterable[int] | None = None
+    ) -> Iterator[dict]:
+        """Iterate over the metadata of episodes from the dataset.
+
+        Observations, actions and rewards are not loaded. Every episode has the keys
+        ``id`` and ``total_steps``. Other keys, such as ``rewards_sum`` or those of a
+        custom `EpisodeMetadataCallback`, can be missing for some or all episodes.
+
+        Args:
+            episode_indices (Optional[Iterable[int]], optional): episode indices to iterate over.
+                Defaults to the episodes of this dataset, in the order of `episode_indices`.
+        """
+        if episode_indices is None:
+            assert self.episode_indices is not None
+            episode_indices = self.episode_indices
+
+        assert episode_indices is not None
+        return iter(self.storage.get_episode_metadata(episode_indices))
 
     def update_dataset_from_buffer(self, buffer: List[EpisodeBuffer]):
         """Additional data can be added to the Minari Dataset from a list of episode dictionary buffers.
@@ -310,8 +361,7 @@ class MinariDataset:
         """Total episodes steps in the Minari dataset."""
         if self._total_steps is None:
             self._total_steps = 0
-            metadatas = self.storage.get_episode_metadata(self.episode_indices)
-            for m in metadatas:
+            for m in self.iterate_episode_metadata():
                 self._total_steps += m["total_steps"]
         return int(self._total_steps)
 

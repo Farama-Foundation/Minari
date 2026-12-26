@@ -457,3 +457,27 @@ def test_generate_big_episode(data_format):
     assert buffer_infos is not None
     assert np.all(dataset[0].infos["info1"] == buffer_infos["info1"])
     assert np.all(dataset[0].infos["info2"] == buffer_infos["info2"])
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_create_dataset_with_relative_datasets_path(data_format, tmp_path, monkeypatch):
+    """MINARI_DATASETS_PATH can be relative to the working directory."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MINARI_DATASETS_PATH", "datasets")
+    buffer = EpisodeBuffer(
+        observations=[0, 1, 0],
+        actions=[1, 0],
+        rewards=[0.0, 1.0],
+        terminations=[False, True],
+        truncations=[False, False],
+    )
+
+    minari.create_dataset_from_buffers(
+        "relative/path-v0",
+        [buffer],
+        observation_space=spaces.Discrete(2),
+        action_space=spaces.Discrete(2),
+        data_format=data_format,
+    )
+
+    assert minari.load_dataset("relative/path-v0").total_steps == 2

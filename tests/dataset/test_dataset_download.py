@@ -11,6 +11,7 @@ from huggingface_hub.errors import HfHubHTTPError
 import minari
 from minari import DataCollector, MinariDataset
 from minari.dataset.minari_storage import MinariStorage
+from minari.namespace import download_namespace_metadata
 from minari.storage import hosting
 from minari.storage.datasets_root_dir import get_dataset_path
 from tests.common import (
@@ -325,3 +326,113 @@ def test_load_dataset_keeps_broken_copy_when_download_fails(
     files_after = sorted(p.relative_to(dataset_path) for p in dataset_path.rglob("*"))
     assert files_after == files_before
     assert [p.name for p in dataset_path.parent.iterdir()] == [dataset_path.name]
+
+
+class _NamespacedCloudStorage(_LocalDirCloudStorage):
+    def list_namespaces(self) -> Iterable[str]:
+        for path in self.remote_dir.glob("**/namespace_metadata.json"):
+            yield path.parent.relative_to(self.remote_dir).as_posix()
+
+    def download_namespace_metadata(self, namespace: str, path: Path) -> None:
+        file_name = "namespace_metadata.json"
+        shutil.copy(self.remote_dir / namespace / file_name, path / namespace)
+
+
+@pytest.fixture
+def fake_remotes(monkeypatch, tmp_path):
+    """Serve `hf://user` and the default remote `hf://default` from local directories."""
+    remotes = {}
+    for name in ["hf://user", "hf://default"]:
+        remote_dir = tmp_path / name.split("://")[1]
+        remote_dir.mkdir()
+        remotes[name] = _NamespacedCloudStorage(remote_dir)
+
+    def get_cloud_storage(remote_path=None, token=None):
+        return remotes[remote_path or "hf://default"]
+
+    monkeypatch.setenv("MINARI_REMOTE", "hf://default")
+    monkeypatch.setattr(hosting, "get_cloud_storage", get_cloud_storage)
+    monkeypatch.setattr("minari.namespace.get_cloud_storage", get_cloud_storage)
+    return remotes
+
+
+def _publish(remote, dataset_id: str, hosted_id: Optional[str] = None, **metadata):
+    """Create a dataset and move it to the remote, under `hosted_id` if given."""
+    env = DataCollector(gym.make("CartPole-v1"), data_format="hdf5")
+    create_dummy_dataset_with_collecter_env_helper(dataset_id, env, num_episodes=2)
+    env.close()
+
+    hosted_path = remote.remote_dir / (hosted_id or dataset_id)
+    shutil.copytree(get_dataset_path(dataset_id), hosted_path)
+    minari.delete_dataset(dataset_id)
+    metadata_path = hosted_path / "data" / "metadata.json"
+    metadata_path.write_text(
+        json.dumps({**json.loads(metadata_path.read_text()), **metadata})
+    )
+    for parent in hosted_path.relative_to(remote.remote_dir).parents:
+        if parent != Path("."):
+            (remote.remote_dir / parent / "namespace_metadata.json").write_text("{}")
+
+
+def test_load_dataset_from_remote_path(fake_remotes):
+    _publish(fake_remotes["hf://user"], "ns/cartpole-v0")
+    remote_dataset_id = "hf://user/ns/cartpole-v0"
+
+    with pytest.raises(FileNotFoundError, match="Use download=True"):
+        minari.load_dataset(remote_dataset_id)
+
+    assert minari.load_dataset(remote_dataset_id, download=True).total_episodes == 2
+    # Now it is found locally, with or without the remote
+    assert minari.load_dataset(remote_dataset_id).id == "ns/cartpole-v0"
+    assert minari.load_dataset("ns/cartpole-v0").id == "ns/cartpole-v0"
+
+    # A broken copy is downloaded again from the same remote
+    (get_dataset_path("ns/cartpole-v0") / "data" / "main_data.hdf5").unlink()
+    with pytest.raises(ValueError, match=f"download_dataset\\('{remote_dataset_id}'"):
+        minari.load_dataset(remote_dataset_id)
+    with pytest.warns(UserWarning, match="could not be loaded"):
+        minari.load_dataset(remote_dataset_id, download=True)
+
+    assert fake_remotes["hf://user"].downloads == ["ns/cartpole-v0"] * 2
+    assert fake_remotes["hf://default"].downloads == []
+
+
+def test_download_dataset_hosted_under_another_id(fake_remotes):
+    """The namespace of a dataset can be different from the one it was created in."""
+    hosted_id = "group/maze/expert-v1"
+    _publish(fake_remotes["hf://user"], "maze/expert-v1", hosted_id)
+
+    dataset = minari.load_dataset(f"hf://user/{hosted_id}", download=True)
+
+    assert dataset.id == hosted_id
+    assert list(minari.list_local_datasets()) == [hosted_id]
+
+
+@pytest.mark.parametrize(
+    "part_remotes, expected_remote",
+    [
+        (["hf://user"], "hf://user"),
+        (["hf://default"], "hf://default"),
+        (["hf://user", "hf://default"], "hf://user"),
+    ],
+)
+def test_download_combined_dataset_from_remote_path(
+    fake_remotes, part_remotes, expected_remote
+):
+    """Sub-datasets come from the remote of the combined dataset, or else the default one."""
+    _publish(fake_remotes["hf://user"], "ns/all-v0", combined_datasets=["ns/part-v0"])
+    for name in part_remotes:
+        _publish(fake_remotes[name], "ns/part-v0")
+
+    minari.download_dataset("hf://user/ns/all-v0")
+
+    assert set(minari.list_local_datasets()) == {"ns/all-v0", "ns/part-v0"}
+    for name, remote in fake_remotes.items():
+        assert ("ns/part-v0" in remote.downloads) == (name == expected_remote)
+
+
+def test_missing_namespace_error_names_the_remote(fake_remotes):
+    with pytest.raises(ValueError, match="doesn't exist in the remote 'hf://user'"):
+        download_namespace_metadata("ns", remote_path="hf://user")
+    with pytest.raises(ValueError, match="doesn't exist in the remote 'hf://default'"):
+        download_namespace_metadata("ns")

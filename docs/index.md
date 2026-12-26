@@ -42,9 +42,10 @@ datasets/community/index
 :hidden:
 :caption: Development
 
-Github <https://github.com/Farama-Foundation/Minari>
 release_notes/index
-Contribute to the Docs <https://github.com/Farama-Foundation/Minari/tree/main/docs>
+GitHub <https://github.com/Farama-Foundation/Minari>
+Contribute to the Docs <https://github.com/Farama-Foundation/Minari/blob/main/docs/README.md>
+Farama Discord <https://discord.gg/PfR7a79FpQ>
 ```
 
 ```{project-logo} _static/img/minari-text-transparent.png
@@ -53,10 +54,10 @@ Contribute to the Docs <https://github.com/Farama-Foundation/Minari/tree/main/do
 ```
 
 ```{project-heading}
-A dataset API for Offline Reinforcement Learning.
+A dataset API for offline reinforcement learning.
 ```
 
-**Minari is a Python API that hosts a collection of popular Offline Reinforcement Learning datasets.** The environments from which these datasets are generated follow the [Gymnasium API](https://gymnasium.farama.org/). The datasets are publicly available through the [`farama-minari` organization on Hugging Face Hub](https://huggingface.co/farama-minari) and can be downloaded through the Minari CLI. Minari also provides dataset handling features such as episode sampling, filtering trajectories, as well as dataset generation utilities.
+**Minari is a Python API that hosts a collection of popular offline reinforcement learning datasets.** The environments from which these datasets are generated follow the [Gymnasium API](https://gymnasium.farama.org/). The datasets are publicly available through the [`farama-minari` organization on Hugging Face Hub](https://huggingface.co/farama-minari) and can be downloaded through the Minari CLI. Minari also provides dataset handling features such as episode sampling, filtering trajectories, as well as dataset generation utilities.
 
 <div class="termy">
 
@@ -68,7 +69,7 @@ $ pip install "minari[all]"
 // Show remote datasets.
 $ minari list remote
 
-                  <i>Minari datasets in Farama server</i>
+                  <i>Minari datasets in hf://farama-minari</i>
 ┌─────────────────────┬───────────┬────────────┬───────────┬─────────┐
 │                     │     <b>Total</b> │      <b>Total</b> │   <b>Dataset</b> │         │
 │ <b>Name</b>                │  <b>Episodes</b> │      <b>Steps</b> │      <b>Size</b> │  <b>Author</b> │
@@ -80,7 +81,7 @@ $ minari list remote
 
 // Download dataset D4RL/door/cloned-v2
 $ minari download D4RL/door/cloned-v2
-Downloading D4RL/door/cloned-v2 from Farama servers...
+Downloading D4RL/door/cloned-v2 from hf://farama-minari...
 
    * Downloading data file 'D4RL/door/cloned-v2/data/main_data.hdf5' ...
 
