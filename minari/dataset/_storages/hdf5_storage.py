@@ -111,8 +111,17 @@ class HDF5Storage(MinariStorage):
             assert isinstance(hdf_ref, h5py.Dataset)
             result = map(lambda string: string.decode("utf-8"), hdf_ref[()])
             return list(result)
-        elif self._jpeg_encoding and is_image_space(space):
-            assert isinstance(hdf_ref, h5py.Dataset)
+
+        assert isinstance(hdf_ref, h5py.Dataset)
+        jpeg_encoding = self._read_jpeg_encoding
+        if jpeg_encoding is None:
+            # JPEG frames are variable-length byte vectors or a byte matrix
+            # when all lengths match. Raw frames retain both spatial axes.
+            jpeg_encoding = (
+                hdf_ref.ndim == 1 and h5py.check_vlen_dtype(hdf_ref.dtype) == np.uint8
+            ) or (hdf_ref.ndim == 2 and hdf_ref.dtype == np.uint8)
+
+        if jpeg_encoding and is_image_space(space):
             jpeg_bytes_list = hdf_ref[()]
             first_image = np.array(
                 Image.open(io.BytesIO(jpeg_bytes_list[0])), dtype=np.uint8
@@ -125,9 +134,7 @@ class HDF5Storage(MinariStorage):
                 image = Image.open(io.BytesIO(jpeg_bytes))
                 jpeg_images[i] = np.array(image, dtype=np.uint8)
             return jpeg_images
-        else:
-            assert isinstance(hdf_ref, h5py.Dataset)
-            return hdf_ref[()]
+        return hdf_ref[()]
 
     def get_episodes(self, episode_indices: Iterable[int]) -> Iterable[dict]:
         with h5py.File(self._file_path, "r") as file:

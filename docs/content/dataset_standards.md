@@ -45,10 +45,13 @@ When creating a Minari dataset the default global metadata will be the following
 | `author_email`          | `set of str`      | Email of the authors that created the dataset.|
 | `algorithm_name`        | `str`      | Name of the expert policy used to create the dataset. |
 | `minari_version`        | `str`      | Version of Minari that generated the dataset. |
+| `jpeg_encoding`         | `bool`     | Whether Minari stores image observations and actions as JPEG (`true`) or raw arrays (`false`). |
 | `requirements`          | `list of str`      | List of requirements in pip-style to load the environment. |
 
 
 where only `dataset_id`, `total_episodes`, and `total_steps` are mandatory (with the latter two computed automatically).
+
+Before 0.5.4, Minari did not record `jpeg_encoding`. When this field is absent, Minari detects the encoding of each image field in each episode. This allows a dataset to contain both raw and JPEG episodes. For datasets labeled 0.4.0 through 0.5.2, Minari writes new episodes as raw arrays and preserves raw pixels when combining datasets. For 0.5.3, it keeps the JPEG default.
 
 For each episode group the default metadata attributes are:
 

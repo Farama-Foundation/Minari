@@ -106,12 +106,12 @@ class ArrowStorage(MinariStorage):
                 "observations": _decode_space(
                     self.observation_space,
                     episode["observations"],
-                    jpeg_encoding=self._jpeg_encoding,
+                    jpeg_encoding=self._read_jpeg_encoding,
                 ),
                 "actions": _decode_space(
                     self.action_space,
                     episode["actions"][:-1],
-                    jpeg_encoding=self._jpeg_encoding,
+                    jpeg_encoding=self._read_jpeg_encoding,
                 ),
                 "rewards": np.asarray(episode["rewards"])[:-1],
                 "terminations": np.asarray(episode["terminations"])[:-1],
@@ -248,7 +248,7 @@ def _encode_space(
         return pa.array(values + [None] * pad)
 
 
-def _decode_space(space, values: pa.Array, jpeg_encoding: bool = True):
+def _decode_space(space, values: pa.Array, jpeg_encoding: Optional[bool] = True):
     if isinstance(space, gym.spaces.Dict):
         return {
             name: _decode_space(
@@ -266,7 +266,11 @@ def _decode_space(space, values: pa.Array, jpeg_encoding: bool = True):
             ]
         )
 
-    elif jpeg_encoding and is_image_space(space):
+    if jpeg_encoding is None:
+        # JPEG frames are binary values. Raw pixels use fixed-size lists.
+        jpeg_encoding = pa.types.is_binary(values.type)
+
+    if jpeg_encoding and is_image_space(space):
         first_image = io.BytesIO((values[0]).as_py())
         first_image = np.array(Image.open(first_image))
         jpeg_images = np.empty((len(values),) + first_image.shape, dtype=np.uint8)

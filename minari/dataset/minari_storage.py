@@ -18,6 +18,9 @@ from minari.serialization import deserialize_space, serialize_space
 PathLike = Union[str, os.PathLike]
 METADATA_FILE_NAME = "metadata.json"
 
+# These releases wrote raw images before JPEG became the default in 0.5.3.
+_RAW_IMAGE_VERSIONS = {"0.4.0", "0.4.1", "0.4.2", "0.4.3", "0.5.0", "0.5.1", "0.5.2"}
+
 
 class MinariStorage(ABC):
     """Class that handles disk access to the data."""
@@ -35,10 +38,11 @@ class MinariStorage(ABC):
         self._observation_space = observation_space
         self._action_space = action_space
         self._jpeg_encoding = jpeg_encoding
+        self._read_jpeg_encoding: Optional[bool] = jpeg_encoding
 
     @property
     def jpeg_encoding(self) -> bool:
-        """Whether image-space observations and actions are JPEG-encoded on disk."""
+        """Whether new image observations and actions are written as JPEG."""
         return self._jpeg_encoding
 
     @classmethod
@@ -110,12 +114,19 @@ class MinariStorage(ABC):
 
         from minari.dataset._storages import get_minari_storage  # avoid circular import
 
-        return get_minari_storage(metadata["data_format"])(
+        # Use the release default for writes only. A later writer may have
+        # appended JPEG episodes without changing the dataset version.
+        default_jpeg = metadata.get("minari_version") not in _RAW_IMAGE_VERSIONS
+        storage = get_minari_storage(metadata["data_format"])(
             pathlib.Path(data_path),
             observation_space,
             action_space,
-            jpeg_encoding=bool(metadata.get("jpeg_encoding", True)),
+            jpeg_encoding=bool(metadata.get("jpeg_encoding", default_jpeg)),
         )
+        if "jpeg_encoding" not in metadata:
+            # Legacy datasets can mix encodings. Infer each field on read.
+            storage._read_jpeg_encoding = None
+        return storage
 
     @classmethod
     def new(

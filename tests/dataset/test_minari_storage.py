@@ -13,7 +13,7 @@ import minari
 from minari import DataCollector
 from minari.data_collector.callbacks.step_callback import StepData
 from minari.data_collector.episode_buffer import EpisodeBuffer
-from minari.dataset._storages import get_storage_keys
+from minari.dataset._storages import get_minari_storage, get_storage_keys
 from minari.dataset.minari_storage import MinariStorage
 from tests.common import (
     ImageSpace,
@@ -433,6 +433,69 @@ def test_image_jpeg_encoding_round_trip(tmp_dataset_dir, data_format, jpeg_encod
         assert obs.shape == np.asarray(ep.observations).shape
         if not jpeg_encoding:
             assert np.array_equal(obs, np.asarray(ep.observations))
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize(
+    "version, encodings, write_jpeg",
+    [
+        ("0.4.3", [False], False),
+        ("0.5.2", [False], False),
+        ("0.5.2", [True], False),  # JPEG support landed before the version bump.
+        ("0.5.2", [False, True], False),  # A later writer appended an episode.
+        ("0.5.3", [True], True),
+        (None, [True], True),
+    ],
+)
+def test_legacy_image_encoding(tmp_path, data_format, version, encodings, write_jpeg):
+    """Decode each legacy episode and use the release default for new writes."""
+    # Identical grayscale frames yield fixed-width JPEG data in HDF5.
+    # The RGB frames have different compressed lengths.
+    rgb = np.random.default_rng(42).integers(256, size=(3, 32, 32, 3), dtype=np.uint8)
+    rgb[0] = 0
+    frames = {"rgb": rgb, "gray": np.full((3, 32, 32), 128, dtype=np.uint8)}
+    observation_space = spaces.Dict(
+        {k: spaces.Box(0, 255, v.shape[1:], np.uint8) for k, v in frames.items()}
+    )
+    action_space = spaces.Discrete(2)
+    episode = EpisodeBuffer(
+        observations=frames,
+        actions=[0, 1],
+        rewards=[0.0, 0.0],
+        terminations=[False, True],
+        truncations=[False, False],
+        infos={},
+    )
+    MinariStorage.new(
+        tmp_path, observation_space, action_space, data_format=data_format
+    )
+    reference = {False: frames}
+    for index, encoded in enumerate(encodings):
+        writer = get_minari_storage(data_format)(
+            tmp_path, observation_space, action_space, jpeg_encoding=encoded
+        )
+        writer.update_episodes([episode])
+        if encoded:
+            # Compare to an explicit JPEG decode, since compression is lossy.
+            reference[True] = next(iter(writer.get_episodes([index])))["observations"]
+
+    path = tmp_path / "metadata.json"
+    metadata = json.loads(path.read_text())
+    del metadata["jpeg_encoding"]
+    if version is not None:
+        metadata["minari_version"] = version
+    path.write_text(json.dumps(metadata))
+
+    storage = MinariStorage.read(tmp_path)
+    assert storage.jpeg_encoding is write_jpeg
+    storage.update_episodes([episode])
+    reopened = MinariStorage.read(tmp_path)
+    episodes = reopened.get_episodes(range(reopened.total_episodes))
+    for actual, encoded in zip(episodes, encodings + [write_jpeg], strict=True):
+        for key in frames:
+            pixels = actual["observations"][key]
+            assert pixels.shape == frames[key].shape
+            np.testing.assert_array_equal(pixels, reference[encoded][key])
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
