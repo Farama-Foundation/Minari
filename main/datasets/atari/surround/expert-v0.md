@@ -38,8 +38,6 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                             |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | ALE/Surround-v5                                                                                                                                             |
-| Observation Space   | `Box(0, 255, (210, 160, 3), uint8)`                                                                                                                         |
-| Action Space        | `Discrete(5)`                                                                                                                                               |
 | entry_point         | `ale_py.env:AtariEnv`                                                                                                                                       |
 | max_episode_steps   | 27000                                                                                                                                                       |
 | reward_threshold    | None                                                                                                                                                        |

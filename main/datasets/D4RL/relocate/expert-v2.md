@@ -38,8 +38,6 @@ env  = dataset.recover_environment()
 |                     |                                                                             |
 |---------------------|-----------------------------------------------------------------------------|
 | ID                  | AdroitHandRelocate-v1                                                       |
-| Observation Space   | `Box(-inf, inf, (39,), float64)`                                            |
-| Action Space        | `Box(-1.0, 1.0, (30,), float32)`                                            |
 | entry_point         | `gymnasium_robotics.envs.adroit_hand.adroit_relocate:AdroitHandRelocateEnv` |
 | max_episode_steps   | 200                                                                         |
 | reward_threshold    | None                                                                        |

@@ -36,20 +36,18 @@ dataset = minari.load_dataset('minigrid/BabyAI-GoToSeqS5R2/optimal-fullobs-v0')
 env  = dataset.recover_environment()
 ```
 
-|                     |                                                                                                                                                                       |
-|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| ID                  | BabyAI-GoToSeqS5R2-v0                                                                                                                                                 |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (9, 9, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7fd2f85a77e0>, None))` |
-| Action Space        | `Discrete(7)`                                                                                                                                                         |
-| entry_point         | `minigrid.envs.babyai:GoToSeq`                                                                                                                                        |
-| max_episode_steps   | None                                                                                                                                                                  |
-| reward_threshold    | None                                                                                                                                                                  |
-| nondeterministic    | `False`                                                                                                                                                               |
-| order_enforce       | `True`                                                                                                                                                                |
-| disable_env_checker | `False`                                                                                                                                                               |
-| kwargs              | `{'room_size': 5, 'num_rows': 2, 'num_cols': 2, 'num_dists': 4}`                                                                                                      |
-| additional_wrappers | `(WrapperSpec(name='FullyObsWrapper', entry_point='minigrid.wrappers:FullyObsWrapper', kwargs={}),)`                                                                  |
-| vector_entry_point  | `None`                                                                                                                                                                |
+|                     |                                                                                                      |
+|---------------------|------------------------------------------------------------------------------------------------------|
+| ID                  | BabyAI-GoToSeqS5R2-v0                                                                                |
+| entry_point         | `minigrid.envs.babyai:GoToSeq`                                                                       |
+| max_episode_steps   | None                                                                                                 |
+| reward_threshold    | None                                                                                                 |
+| nondeterministic    | `False`                                                                                              |
+| order_enforce       | `True`                                                                                               |
+| disable_env_checker | `False`                                                                                              |
+| kwargs              | `{'room_size': 5, 'num_rows': 2, 'num_cols': 2, 'num_dists': 4}`                                     |
+| additional_wrappers | `(WrapperSpec(name='FullyObsWrapper', entry_point='minigrid.wrappers:FullyObsWrapper', kwargs={}),)` |
+| vector_entry_point  | `None`                                                                                               |
 
 ## Evaluation Environment Specs
 

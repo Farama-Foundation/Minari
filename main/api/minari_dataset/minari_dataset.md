@@ -73,6 +73,10 @@ Set seed for random episode sampling generator.
 
 Recover the Gymnasium environment used to create the dataset.
 
+The environment and any additional wrappers must be registered locally.
+Recovery passes the saved constructor arguments to the registered
+environment. Review those arguments before recovering an unfamiliar dataset.
+
 * **Parameters:**
   * **eval_env** (*bool*) – if True, the returned Gymnasium environment will be that intended to be used for evaluation. If no eval_env was specified when creating the dataset, the returned environment will be the same as the one used for creating the dataset. Default False.
   * **\*\*kwargs** – any other parameter that you want to pass to the gym.make function.

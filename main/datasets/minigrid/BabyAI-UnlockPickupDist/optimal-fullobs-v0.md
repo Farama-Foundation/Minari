@@ -36,20 +36,18 @@ dataset = minari.load_dataset('minigrid/BabyAI-UnlockPickupDist/optimal-fullobs-
 env  = dataset.recover_environment()
 ```
 
-|                     |                                                                                                                                                                        |
-|---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| ID                  | BabyAI-UnlockPickupDist-v0                                                                                                                                             |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (11, 6, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7faa0d7c3560>, None))` |
-| Action Space        | `Discrete(7)`                                                                                                                                                          |
-| entry_point         | `minigrid.envs.babyai:UnlockPickup`                                                                                                                                    |
-| max_episode_steps   | None                                                                                                                                                                   |
-| reward_threshold    | None                                                                                                                                                                   |
-| nondeterministic    | `False`                                                                                                                                                                |
-| order_enforce       | `True`                                                                                                                                                                 |
-| disable_env_checker | `False`                                                                                                                                                                |
-| kwargs              | `{'distractors': True}`                                                                                                                                                |
-| additional_wrappers | `(WrapperSpec(name='FullyObsWrapper', entry_point='minigrid.wrappers:FullyObsWrapper', kwargs={}),)`                                                                   |
-| vector_entry_point  | `None`                                                                                                                                                                 |
+|                     |                                                                                                      |
+|---------------------|------------------------------------------------------------------------------------------------------|
+| ID                  | BabyAI-UnlockPickupDist-v0                                                                           |
+| entry_point         | `minigrid.envs.babyai:UnlockPickup`                                                                  |
+| max_episode_steps   | None                                                                                                 |
+| reward_threshold    | None                                                                                                 |
+| nondeterministic    | `False`                                                                                              |
+| order_enforce       | `True`                                                                                               |
+| disable_env_checker | `False`                                                                                              |
+| kwargs              | `{'distractors': True}`                                                                              |
+| additional_wrappers | `(WrapperSpec(name='FullyObsWrapper', entry_point='minigrid.wrappers:FullyObsWrapper', kwargs={}),)` |
+| vector_entry_point  | `None`                                                                                               |
 
 ## Evaluation Environment Specs
 

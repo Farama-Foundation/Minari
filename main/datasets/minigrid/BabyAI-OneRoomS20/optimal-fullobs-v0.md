@@ -36,20 +36,18 @@ dataset = minari.load_dataset('minigrid/BabyAI-OneRoomS20/optimal-fullobs-v0')
 env  = dataset.recover_environment()
 ```
 
-|                     |                                                                                                                                                                         |
-|---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| ID                  | BabyAI-OneRoomS20-v0                                                                                                                                                    |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (20, 20, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f0e9c5537e0>, None))` |
-| Action Space        | `Discrete(7)`                                                                                                                                                           |
-| entry_point         | `minigrid.envs.babyai:OneRoomS8`                                                                                                                                        |
-| max_episode_steps   | None                                                                                                                                                                    |
-| reward_threshold    | None                                                                                                                                                                    |
-| nondeterministic    | `False`                                                                                                                                                                 |
-| order_enforce       | `True`                                                                                                                                                                  |
-| disable_env_checker | `False`                                                                                                                                                                 |
-| kwargs              | `{'room_size': 20}`                                                                                                                                                     |
-| additional_wrappers | `(WrapperSpec(name='FullyObsWrapper', entry_point='minigrid.wrappers:FullyObsWrapper', kwargs={}),)`                                                                    |
-| vector_entry_point  | `None`                                                                                                                                                                  |
+|                     |                                                                                                      |
+|---------------------|------------------------------------------------------------------------------------------------------|
+| ID                  | BabyAI-OneRoomS20-v0                                                                                 |
+| entry_point         | `minigrid.envs.babyai:OneRoomS8`                                                                     |
+| max_episode_steps   | None                                                                                                 |
+| reward_threshold    | None                                                                                                 |
+| nondeterministic    | `False`                                                                                              |
+| order_enforce       | `True`                                                                                               |
+| disable_env_checker | `False`                                                                                              |
+| kwargs              | `{'room_size': 20}`                                                                                  |
+| additional_wrappers | `(WrapperSpec(name='FullyObsWrapper', entry_point='minigrid.wrappers:FullyObsWrapper', kwargs={}),)` |
+| vector_entry_point  | `None`                                                                                               |
 
 ## Evaluation Environment Specs
 

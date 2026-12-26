@@ -104,6 +104,8 @@ Existing episodes keep their metadata.
 
 * **Parameters:**
   **dataset** ([*MinariDataset*](minari_dataset/minari_dataset.md#minari.MinariDataset)) – Dataset to add the data
+* **Raises:**
+  **ValueError** – If the dataset’s observation or action space differs from the collector’s recorded space.
 
 ### minari.DataCollector.close(self)
 

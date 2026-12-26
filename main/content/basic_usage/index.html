@@ -1469,8 +1469,28 @@ A negative size or a total exceeding the episode count raises <code class="docut
 </section>
 <section id="recover-environment">
 <h3>Recover Environment<a class="headerlink" href="#recover-environment" title="Link to this heading">¶</a></h3>
-<p>From a <a class="reference internal" href="../../api/minari_dataset/minari_dataset/#minari.MinariDataset" title="minari.MinariDataset"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.MinariDataset</span></code></a> object we can also recover the Gymnasium environment used to create the dataset, this can be useful for reproducibility or to generate more data for a specific dataset:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">minari</span>
+<p>You can sample a dataset with stored observation and action spaces without installing its environment.
+To recover the environment, first register its exact ID with Gymnasium using code you trust.
+Minari checks the saved entry points and additional wrappers against that registration.
+Recovery uses the saved constructor arguments, so review them before recovering an unfamiliar dataset.
+If a dataset lacks either space, Minari can only infer it when the saved constructor arguments also match the registration.</p>
+<p>For example, <code class="docutils literal notranslate"><span class="pre">D4RL/door/human-v2</span></code> records <code class="docutils literal notranslate"><span class="pre">AdroitHandDoor-v1</span></code>.
+For exact reproduction, use the original environment version.
+Recent versions of Gymnasium-Robotics register only <code class="docutils literal notranslate"><span class="pre">AdroitHandDoor-v2</span></code>, which <a class="reference external" href="https://robotics.farama.org/envs/adroit_hand/adroit_door/#version-history">changes the dense reward</a>.
+For this rollout we explicitly allow the installed implementation under the old ID.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">gymnasium</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gym</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">gymnasium_robotics</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">minari</span>
+
+<span class="n">gym</span><span class="o">.</span><span class="n">register_envs</span><span class="p">(</span><span class="n">gymnasium_robotics</span><span class="p">)</span>
+<span class="k">if</span> <span class="s2">"AdroitHandDoor-v1"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">gym</span><span class="o">.</span><span class="n">registry</span><span class="p">:</span>
+    <span class="n">door</span> <span class="o">=</span> <span class="n">gym</span><span class="o">.</span><span class="n">spec</span><span class="p">(</span><span class="s2">"AdroitHandDoor-v2"</span><span class="p">)</span>
+    <span class="n">gym</span><span class="o">.</span><span class="n">register</span><span class="p">(</span>
+        <span class="s2">"AdroitHandDoor-v1"</span><span class="p">,</span>
+        <span class="n">entry_point</span><span class="o">=</span><span class="n">door</span><span class="o">.</span><span class="n">entry_point</span><span class="p">,</span>
+        <span class="n">kwargs</span><span class="o">=</span><span class="n">door</span><span class="o">.</span><span class="n">kwargs</span><span class="p">,</span>
+        <span class="n">max_episode_steps</span><span class="o">=</span><span class="n">door</span><span class="o">.</span><span class="n">max_episode_steps</span><span class="p">,</span>
+    <span class="p">)</span>
 
 <span class="n">dataset</span> <span class="o">=</span> <span class="n">minari</span><span class="o">.</span><span class="n">load_dataset</span><span class="p">(</span><span class="s1">'D4RL/door/human-v2'</span><span class="p">)</span>
 <span class="n">env</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">recover_environment</span><span class="p">()</span>
@@ -1480,6 +1500,7 @@ A negative size or a total exceeding the episode count raises <code class="docut
     <span class="n">obs</span><span class="p">,</span> <span class="n">rew</span><span class="p">,</span> <span class="n">terminated</span><span class="p">,</span> <span class="n">truncated</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">action_space</span><span class="o">.</span><span class="n">sample</span><span class="p">())</span>
     <span class="k">if</span> <span class="n">terminated</span> <span class="ow">or</span> <span class="n">truncated</span><span class="p">:</span>
         <span class="n">env</span><span class="o">.</span><span class="n">reset</span><span class="p">()</span>
+<span class="n">env</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
 </pre></div>
 </div>
 <div class="admonition note">
@@ -1552,7 +1573,7 @@ minari<span class="w"> </span>list<span class="w"> </span><span class="nb">local
 <p>In this example, the <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> wraps the <cite>‘CartPole-v1’</cite> environment from Gymnasium. We set <code class="docutils literal notranslate"><span class="pre">record_infos=True</span></code> so the wrapper will also collect the returned <code class="docutils literal notranslate"><span class="pre">info</span></code> dictionaries to create the dataset. For the full list of arguments, read the <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> documentation.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>The environment spec is saved with the dataset so that <a class="reference internal" href="../../api/minari_dataset/minari_dataset/#minari.MinariDataset.recover_environment" title="minari.MinariDataset.recover_environment"><code class="xref py py-func docutils literal notranslate"><span class="pre">minari.MinariDataset.recover_environment()</span></code></a> can rebuild it later. Wrappers that do not inherit from <code class="docutils literal notranslate"><span class="pre">gymnasium.utils.RecordConstructorArgs</span></code>, such as the <code class="docutils literal notranslate"><span class="pre">Monitor</span></code> wrapper from Stable Baselines3, usually cannot be rebuilt, and <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> warns you if one of them is inside.</p>
+<p>The environment spec is saved with the dataset so that <a class="reference internal" href="../../api/minari_dataset/minari_dataset/#minari.MinariDataset.recover_environment" title="minari.MinariDataset.recover_environment"><code class="xref py py-func docutils literal notranslate"><span class="pre">minari.MinariDataset.recover_environment()</span></code></a> can rebuild it later. Include additional wrappers in the local registration with <code class="docutils literal notranslate"><span class="pre">gymnasium.register(...,</span> <span class="pre">additional_wrappers=...)</span></code>. Wrappers that do not inherit from <code class="docutils literal notranslate"><span class="pre">gymnasium.utils.RecordConstructorArgs</span></code>, such as the <code class="docutils literal notranslate"><span class="pre">Monitor</span></code> wrapper from Stable Baselines3, usually cannot be rebuilt, and <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> warns you if one of them is inside.</p>
 <p>If the wrapper does not change the observations, actions or rewards, apply it outside the collector. Keep a reference to the collector, because <code class="docutils literal notranslate"><span class="pre">create_dataset</span></code> must be called on it:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">collector</span> <span class="o">=</span> <span class="n">DataCollector</span><span class="p">(</span><span class="n">gym</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="s1">'CartPole-v1'</span><span class="p">))</span>
 <span class="n">env</span> <span class="o">=</span> <span class="n">Monitor</span><span class="p">(</span><span class="n">collector</span><span class="p">)</span>
@@ -1616,7 +1637,7 @@ minari<span class="w"> </span>list<span class="w"> </span><span class="nb">local
 <section id="checkpoint-minari-dataset">
 <h3>Checkpoint Minari Dataset<a class="headerlink" href="#checkpoint-minari-dataset" title="Link to this heading">¶</a></h3>
 <p>When collecting data with the <a class="reference internal" href="../../api/data_collector/#minari.DataCollector" title="minari.DataCollector"><code class="xref py py-class docutils literal notranslate"><span class="pre">minari.DataCollector</span></code></a> wrapper, the recorded data is saved into temporary files and it won’t be permanently saved on disk until the <code class="xref py py-func docutils literal notranslate"><span class="pre">DataCollector.create_dataset()</span></code> function is called. To prevent losing data for large datasets, it is recommended to create the dataset during data collection and append the data to it using <code class="xref py py-func docutils literal notranslate"><span class="pre">DataCollector.add_to_dataset()</span></code>.</p>
-<p>Appended episodes retain their reset seed and options in the episode metadata, so they can be replayed with the same reset arguments.</p>
+<p>The dataset must have the same observation and action spaces as the data recorded by the collector. Appended episodes retain their reset seed and options in the episode metadata, so they can be replayed with the same reset arguments.</p>
 <p>Continuing the <code class="docutils literal notranslate"><span class="pre">'CartPole-v1'</span></code> example we can checkpoint the newly created Minari dataset every 10 episodes as follows:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">minari</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">gymnasium</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gym</span>

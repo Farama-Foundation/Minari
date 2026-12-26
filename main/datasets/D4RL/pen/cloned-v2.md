@@ -36,8 +36,6 @@ env  = dataset.recover_environment()
 |                     |                                                                   |
 |---------------------|-------------------------------------------------------------------|
 | ID                  | AdroitHandPen-v1                                                  |
-| Observation Space   | `Box(-inf, inf, (45,), float64)`                                  |
-| Action Space        | `Box(-1.0, 1.0, (24,), float32)`                                  |
 | entry_point         | `gymnasium_robotics.envs.adroit_hand.adroit_pen:AdroitHandPenEnv` |
 | max_episode_steps   | 200                                                               |
 | reward_threshold    | None                                                              |

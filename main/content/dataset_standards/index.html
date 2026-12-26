@@ -1341,7 +1341,11 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">str</span></code></p></td>
 <td><p>Version of Minari that generated the dataset.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">requirements</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">jpeg_encoding</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">bool</span></code></p></td>
+<td><p>Whether Minari stores image observations and actions as JPEG (<code class="docutils literal notranslate"><span class="pre">true</span></code>) or raw arrays (<code class="docutils literal notranslate"><span class="pre">false</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">requirements</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">list</span> <span class="pre">of</span> <span class="pre">str</span></code></p></td>
 <td><p>List of requirements in pip-style to load the environment.</p></td>
 </tr>
@@ -1349,6 +1353,7 @@
 </table>
 </div>
 <p>where only <code class="docutils literal notranslate"><span class="pre">dataset_id</span></code>, <code class="docutils literal notranslate"><span class="pre">total_episodes</span></code>, and <code class="docutils literal notranslate"><span class="pre">total_steps</span></code> are mandatory (with the latter two computed automatically).</p>
+<p>Before 0.5.4, Minari did not record <code class="docutils literal notranslate"><span class="pre">jpeg_encoding</span></code>. When this field is absent, Minari detects the encoding of each image field in each episode. This allows a dataset to contain both raw and JPEG episodes. For datasets labeled 0.4.0 through 0.5.2, Minari writes new episodes as raw arrays and preserves raw pixels when combining datasets. For 0.5.3, it keeps the JPEG default.</p>
 <p>For each episode group the default metadata attributes are:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1425,6 +1430,8 @@
 </table>
 </div>
 <p>Spaces are serialized to a JSON format when saving to disk. This serialization supports all space types supported by Minari, and aims to be both human, and machine readable.</p>
+<p>Serialization preserves the order of <code class="docutils literal notranslate"><span class="pre">Dict</span></code> fields and <code class="docutils literal notranslate"><span class="pre">Text</span></code> characters, so flattened observations and actions keep their encoding when a dataset is created and loaded. A <code class="docutils literal notranslate"><span class="pre">Text</span></code> charset supplied as a string, such as <code class="docutils literal notranslate"><span class="pre">&quot;NESW&quot;</span></code>, retains that character order.</p>
+<p>Existing datasets continue to use the charset order stored in their metadata. If an earlier dataset stored a sorted charset, its original order cannot be recovered from that metadata alone.</p>
 </section>
 </section>
 <section id="episodedata-structure">

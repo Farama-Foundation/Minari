@@ -35,20 +35,18 @@ dataset = minari.load_dataset('minigrid/BabyAI-KeyCorridorS3R2/optimal-v0')
 env  = dataset.recover_environment()
 ```
 
-|                     |                                                                                                                                                                       |
-|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| ID                  | BabyAI-KeyCorridorS3R2-v0                                                                                                                                             |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (7, 7, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f36a6db3b00>, None))` |
-| Action Space        | `Discrete(7)`                                                                                                                                                         |
-| entry_point         | `minigrid.envs.babyai:KeyCorridor`                                                                                                                                    |
-| max_episode_steps   | None                                                                                                                                                                  |
-| reward_threshold    | None                                                                                                                                                                  |
-| nondeterministic    | `False`                                                                                                                                                               |
-| order_enforce       | `True`                                                                                                                                                                |
-| disable_env_checker | `False`                                                                                                                                                               |
-| kwargs              | `{'room_size': 3, 'num_rows': 2}`                                                                                                                                     |
-| additional_wrappers | `()`                                                                                                                                                                  |
-| vector_entry_point  | `None`                                                                                                                                                                |
+|                     |                                    |
+|---------------------|------------------------------------|
+| ID                  | BabyAI-KeyCorridorS3R2-v0          |
+| entry_point         | `minigrid.envs.babyai:KeyCorridor` |
+| max_episode_steps   | None                               |
+| reward_threshold    | None                               |
+| nondeterministic    | `False`                            |
+| order_enforce       | `True`                             |
+| disable_env_checker | `False`                            |
+| kwargs              | `{'room_size': 3, 'num_rows': 2}`  |
+| additional_wrappers | `()`                               |
+| vector_entry_point  | `None`                             |
 
 ## Evaluation Environment Specs
 

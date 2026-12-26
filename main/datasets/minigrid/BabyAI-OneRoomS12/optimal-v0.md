@@ -35,20 +35,18 @@ dataset = minari.load_dataset('minigrid/BabyAI-OneRoomS12/optimal-v0')
 env  = dataset.recover_environment()
 ```
 
-|                     |                                                                                                                                                                       |
-|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| ID                  | BabyAI-OneRoomS12-v0                                                                                                                                                  |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (7, 7, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f96f10407c0>, None))` |
-| Action Space        | `Discrete(7)`                                                                                                                                                         |
-| entry_point         | `minigrid.envs.babyai:OneRoomS8`                                                                                                                                      |
-| max_episode_steps   | None                                                                                                                                                                  |
-| reward_threshold    | None                                                                                                                                                                  |
-| nondeterministic    | `False`                                                                                                                                                               |
-| order_enforce       | `True`                                                                                                                                                                |
-| disable_env_checker | `False`                                                                                                                                                               |
-| kwargs              | `{'room_size': 12}`                                                                                                                                                   |
-| additional_wrappers | `()`                                                                                                                                                                  |
-| vector_entry_point  | `None`                                                                                                                                                                |
+|                     |                                  |
+|---------------------|----------------------------------|
+| ID                  | BabyAI-OneRoomS12-v0             |
+| entry_point         | `minigrid.envs.babyai:OneRoomS8` |
+| max_episode_steps   | None                             |
+| reward_threshold    | None                             |
+| nondeterministic    | `False`                          |
+| order_enforce       | `True`                           |
+| disable_env_checker | `False`                          |
+| kwargs              | `{'room_size': 12}`              |
+| additional_wrappers | `()`                             |
+| vector_entry_point  | `None`                           |
 
 ## Evaluation Environment Specs
 

@@ -1365,6 +1365,9 @@ observations, actions, or individual rewards, use <a class="reference internal" 
 <dt class="sig sig-object py" id="minari.MinariDataset.recover_environment">
 <span class="sig-prename descclassname"><span class="pre">minari.MinariDataset.</span></span><span class="sig-name descname"><span class="pre">recover_environment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">eval_env</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Env</span></span></span><a class="headerlink" href="#minari.MinariDataset.recover_environment" title="Link to this definition">¶</a></dt>
 <dd><p>Recover the Gymnasium environment used to create the dataset.</p>
+<p>The environment and any additional wrappers must be registered locally.
+Recovery passes the saved constructor arguments to the registered
+environment. Review those arguments before recovering an unfamiliar dataset.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

@@ -25,22 +25,25 @@ Datasets can have metadata attached to them, as well as metadata for each episod
 
 When creating a Minari dataset the default global metadata will be the following:
 
-| Attribute           | Type              | Description                                                      |
-|---------------------|-------------------|------------------------------------------------------------------|
-| `dataset_id`        | `str`             | Identifier of the Minari dataset.                                |
-| `total_episodes`    | `int`             | Number of episodes in the Minari dataset.                        |
-| `total_steps`       | `int`             | Number of steps in the Minari dataset.                           |
-| `action_space`      | `gymnasium.Space` | Gymnasium action space describing actions in dataset.            |
-| `observation_space` | `gymnasium.Space` | Gymnasium observation space describing observations in dataset.  |
-| `env_spec`          | `str`             | JSON string of the Gymnasium environment spec.                   |
-| `code_permalink`    | `str`             | Link to a repository with the code used to generate the dataset. |
-| `author`            | `set of str`      | Name of the authors that created the dataset.                    |
-| `author_email`      | `set of str`      | Email of the authors that created the dataset.                   |
-| `algorithm_name`    | `str`             | Name of the expert policy used to create the dataset.            |
-| `minari_version`    | `str`             | Version of Minari that generated the dataset.                    |
-| `requirements`      | `list of str`     | List of requirements in pip-style to load the environment.       |
+| Attribute           | Type              | Description                                                                                    |
+|---------------------|-------------------|------------------------------------------------------------------------------------------------|
+| `dataset_id`        | `str`             | Identifier of the Minari dataset.                                                              |
+| `total_episodes`    | `int`             | Number of episodes in the Minari dataset.                                                      |
+| `total_steps`       | `int`             | Number of steps in the Minari dataset.                                                         |
+| `action_space`      | `gymnasium.Space` | Gymnasium action space describing actions in dataset.                                          |
+| `observation_space` | `gymnasium.Space` | Gymnasium observation space describing observations in dataset.                                |
+| `env_spec`          | `str`             | JSON string of the Gymnasium environment spec.                                                 |
+| `code_permalink`    | `str`             | Link to a repository with the code used to generate the dataset.                               |
+| `author`            | `set of str`      | Name of the authors that created the dataset.                                                  |
+| `author_email`      | `set of str`      | Email of the authors that created the dataset.                                                 |
+| `algorithm_name`    | `str`             | Name of the expert policy used to create the dataset.                                          |
+| `minari_version`    | `str`             | Version of Minari that generated the dataset.                                                  |
+| `jpeg_encoding`     | `bool`            | Whether Minari stores image observations and actions as JPEG (`true`) or raw arrays (`false`). |
+| `requirements`      | `list of str`     | List of requirements in pip-style to load the environment.                                     |
 
 where only `dataset_id`, `total_episodes`, and `total_steps` are mandatory (with the latter two computed automatically).
+
+Before 0.5.4, Minari did not record `jpeg_encoding`. When this field is absent, Minari detects the encoding of each image field in each episode. This allows a dataset to contain both raw and JPEG episodes. For datasets labeled 0.4.0 through 0.5.2, Minari writes new episodes as raw arrays and preserves raw pixels when combining datasets. For 0.5.3, it keeps the JPEG default.
 
 For each episode group the default metadata attributes are:
 
@@ -73,6 +76,10 @@ The Minari storage format supports the following observation and action spaces:
 | [Text](https://gymnasium.farama.org/api/spaces/fundamental/#gymnasium.spaces.Text)                   | The elements of this space are bounded strings from a charset. Note: at the moment, we don’t guarantee support for all surrogate pairs.                                               |
 
 Spaces are serialized to a JSON format when saving to disk. This serialization supports all space types supported by Minari, and aims to be both human, and machine readable.
+
+Serialization preserves the order of `Dict` fields and `Text` characters, so flattened observations and actions keep their encoding when a dataset is created and loaded. A `Text` charset supplied as a string, such as `"NESW"`, retains that character order.
+
+Existing datasets continue to use the charset order stored in their metadata. If an earlier dataset stored a sorted charset, its original order cannot be recovered from that metadata alone.
 
 ## EpisodeData Structure
 

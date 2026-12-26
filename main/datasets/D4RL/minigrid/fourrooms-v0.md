@@ -35,20 +35,18 @@ dataset = minari.load_dataset('D4RL/minigrid/fourrooms-v0')
 env  = dataset.recover_environment()
 ```
 
-|                     |                                                                                                                                                                 |
-|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| ID                  | MiniGrid-FourRooms-v0                                                                                                                                           |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (7, 7, 3), uint8), 'mission': MissionSpace(<function FourRoomsEnv._gen_mission at 0x7ff42cf9d080>, None))` |
-| Action Space        | `Discrete(7)`                                                                                                                                                   |
-| entry_point         | `minigrid.envs:FourRoomsEnv`                                                                                                                                    |
-| max_episode_steps   | None                                                                                                                                                            |
-| reward_threshold    | None                                                                                                                                                            |
-| nondeterministic    | `False`                                                                                                                                                         |
-| order_enforce       | `True`                                                                                                                                                          |
-| disable_env_checker | `False`                                                                                                                                                         |
-| kwargs              | `{}`                                                                                                                                                            |
-| additional_wrappers | `()`                                                                                                                                                            |
-| vector_entry_point  | `None`                                                                                                                                                          |
+|                     |                              |
+|---------------------|------------------------------|
+| ID                  | MiniGrid-FourRooms-v0        |
+| entry_point         | `minigrid.envs:FourRoomsEnv` |
+| max_episode_steps   | None                         |
+| reward_threshold    | None                         |
+| nondeterministic    | `False`                      |
+| order_enforce       | `True`                       |
+| disable_env_checker | `False`                      |
+| kwargs              | `{}`                         |
+| additional_wrappers | `()`                         |
+| vector_entry_point  | `None`                       |
 
 ## Evaluation Environment Specs
 

@@ -1265,6 +1265,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dict</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Tuple</span><span class="p">,</span> <span class="n">Union</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">minari.dataset._env_spec</span><span class="w"> </span><span class="kn">import</span> <span class="n">EnvSpecError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.dataset.minari_dataset</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">MinariDataset</span><span class="p">,</span>
     <span class="n">gen_dataset_id</span><span class="p">,</span>
@@ -1329,6 +1330,9 @@
     <span class="c1"># are not fixed by downloading again, so they propagate unchanged.</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">storage</span> <span class="o">=</span> <span class="n">MinariStorage</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">data_path</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">EnvSpecError</span><span class="p">:</span>
+        <span class="c1"># Replacing the local dataset cannot fix a registry mismatch.</span>
+        <span class="k">raise</span>
     <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">download</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>

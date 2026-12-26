@@ -1271,11 +1271,15 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">gymnasium.envs.registration</span><span class="w"> </span><span class="kn">import</span> <span class="n">EnvSpec</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.data_collector.episode_buffer</span><span class="w"> </span><span class="kn">import</span> <span class="n">EpisodeBuffer</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">minari.dataset._env_spec</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_env_spec</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.serialization</span><span class="w"> </span><span class="kn">import</span> <span class="n">deserialize_space</span><span class="p">,</span> <span class="n">serialize_space</span>
 
 
 <span class="n">PathLike</span> <span class="o">=</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">]</span>
 <span class="n">METADATA_FILE_NAME</span> <span class="o">=</span> <span class="s2">"metadata.json"</span>
+
+<span class="c1"># These releases wrote raw images before JPEG became the default in 0.5.3.</span>
+<span class="n">_RAW_IMAGE_VERSIONS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"0.4.0"</span><span class="p">,</span> <span class="s2">"0.4.1"</span><span class="p">,</span> <span class="s2">"0.4.2"</span><span class="p">,</span> <span class="s2">"0.4.3"</span><span class="p">,</span> <span class="s2">"0.5.0"</span><span class="p">,</span> <span class="s2">"0.5.1"</span><span class="p">,</span> <span class="s2">"0.5.2"</span><span class="p">}</span>
 
 
 <div class="viewcode-block" id="MinariStorage">
@@ -1296,10 +1300,11 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_observation_space</span> <span class="o">=</span> <span class="n">observation_space</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_action_space</span> <span class="o">=</span> <span class="n">action_space</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_jpeg_encoding</span> <span class="o">=</span> <span class="n">jpeg_encoding</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_read_jpeg_encoding</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="n">jpeg_encoding</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">jpeg_encoding</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Whether image-space observations and actions are JPEG-encoded on disk."""</span>
+<span class="w">        </span><span class="sd">"""Whether new image observations and actions are written as JPEG."""</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_jpeg_encoding</span>
 
     <span class="nd">@classmethod</span>
@@ -1360,7 +1365,7 @@
                 <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'"autoreset": false, '</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
             <span class="p">)</span>
             <span class="n">env_spec</span> <span class="o">=</span> <span class="n">EnvSpec</span><span class="o">.</span><span class="n">from_json</span><span class="p">(</span><span class="n">env_spec_str</span><span class="p">)</span>
-            <span class="n">env</span> <span class="o">=</span> <span class="n">gym</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">env_spec</span><span class="p">)</span>
+            <span class="n">env</span> <span class="o">=</span> <span class="n">gym</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">resolve_env_spec</span><span class="p">(</span><span class="n">env_spec</span><span class="p">,</span> <span class="n">for_spaces</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="k">if</span> <span class="n">observation_space</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                     <span class="n">observation_space</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">observation_space</span>
@@ -1371,12 +1376,19 @@
 
         <span class="kn">from</span><span class="w"> </span><span class="nn">minari.dataset._storages</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_minari_storage</span>  <span class="c1"># avoid circular import</span>
 
-        <span class="k">return</span> <span class="n">get_minari_storage</span><span class="p">(</span><span class="n">metadata</span><span class="p">[</span><span class="s2">"data_format"</span><span class="p">])(</span>
+        <span class="c1"># Use the release default for writes only. A later writer may have</span>
+        <span class="c1"># appended JPEG episodes without changing the dataset version.</span>
+        <span class="n">default_jpeg</span> <span class="o">=</span> <span class="n">metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"minari_version"</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_RAW_IMAGE_VERSIONS</span>
+        <span class="n">storage</span> <span class="o">=</span> <span class="n">get_minari_storage</span><span class="p">(</span><span class="n">metadata</span><span class="p">[</span><span class="s2">"data_format"</span><span class="p">])(</span>
             <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">(</span><span class="n">data_path</span><span class="p">),</span>
             <span class="n">observation_space</span><span class="p">,</span>
             <span class="n">action_space</span><span class="p">,</span>
-            <span class="n">jpeg_encoding</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"jpeg_encoding"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)),</span>
+            <span class="n">jpeg_encoding</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"jpeg_encoding"</span><span class="p">,</span> <span class="n">default_jpeg</span><span class="p">)),</span>
         <span class="p">)</span>
+        <span class="k">if</span> <span class="s2">"jpeg_encoding"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">metadata</span><span class="p">:</span>
+            <span class="c1"># Legacy datasets can mix encodings. Infer each field on read.</span>
+            <span class="n">storage</span><span class="o">.</span><span class="n">_read_jpeg_encoding</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">return</span> <span class="n">storage</span>
 
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">new</span><span class="p">(</span>
@@ -1656,7 +1668,7 @@
         <span class="n">datasize</span> <span class="o">=</span> <span class="mi">0</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">data_path</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
             <span class="k">for</span> <span class="n">filename</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">data_path</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"**/*"</span><span class="p">):</span>
-                <span class="n">st_size</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">data_path</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="n">filename</span><span class="p">)</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_size</span>
+                <span class="n">st_size</span> <span class="o">=</span> <span class="n">filename</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_size</span>
                 <span class="n">datasize</span> <span class="o">+=</span> <span class="n">st_size</span> <span class="o">/</span> <span class="mi">1000000</span>
 
         <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">datasize</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>

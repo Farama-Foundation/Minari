@@ -38,8 +38,6 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                              |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | AntMaze_UMaze-v4                                                                                                                                             |
-| Observation Space   | `Dict('achieved_goal': Box(-inf, inf, (2,), float64), 'desired_goal': Box(-inf, inf, (2,), float64), 'observation': Box(-inf, inf, (27,), float64))`         |
-| Action Space        | `Box(-1.0, 1.0, (8,), float32)`                                                                                                                              |
 | entry_point         | `gymnasium_robotics.envs.maze.ant_maze_v4:AntMazeEnv`                                                                                                        |
 | max_episode_steps   | 700                                                                                                                                                          |
 | reward_threshold    | None                                                                                                                                                         |
@@ -64,8 +62,6 @@ eval_env  = dataset.recover_environment(eval_env=True)
 |                     |                                                                                                                                                              |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | AntMaze_UMaze-v4                                                                                                                                             |
-| Observation Space   | `Dict('achieved_goal': Box(-inf, inf, (2,), float64), 'desired_goal': Box(-inf, inf, (2,), float64), 'observation': Box(-inf, inf, (27,), float64))`         |
-| Action Space        | `Box(-1.0, 1.0, (8,), float32)`                                                                                                                              |
 | entry_point         | `gymnasium_robotics.envs.maze.ant_maze_v4:AntMazeEnv`                                                                                                        |
 | max_episode_steps   | 700                                                                                                                                                          |
 | reward_threshold    | None                                                                                                                                                         |

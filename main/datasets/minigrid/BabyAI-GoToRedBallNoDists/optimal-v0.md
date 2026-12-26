@@ -35,20 +35,18 @@ dataset = minari.load_dataset('minigrid/BabyAI-GoToRedBallNoDists/optimal-v0')
 env  = dataset.recover_environment()
 ```
 
-|                     |                                                                                                                                                                       |
-|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| ID                  | BabyAI-GoToRedBallNoDists-v0                                                                                                                                          |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (7, 7, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7fdacefb77e0>, None))` |
-| Action Space        | `Discrete(7)`                                                                                                                                                         |
-| entry_point         | `minigrid.envs.babyai:GoToRedBallNoDists`                                                                                                                             |
-| max_episode_steps   | None                                                                                                                                                                  |
-| reward_threshold    | None                                                                                                                                                                  |
-| nondeterministic    | `False`                                                                                                                                                               |
-| order_enforce       | `True`                                                                                                                                                                |
-| disable_env_checker | `False`                                                                                                                                                               |
-| kwargs              | `{}`                                                                                                                                                                  |
-| additional_wrappers | `()`                                                                                                                                                                  |
-| vector_entry_point  | `None`                                                                                                                                                                |
+|                     |                                           |
+|---------------------|-------------------------------------------|
+| ID                  | BabyAI-GoToRedBallNoDists-v0              |
+| entry_point         | `minigrid.envs.babyai:GoToRedBallNoDists` |
+| max_episode_steps   | None                                      |
+| reward_threshold    | None                                      |
+| nondeterministic    | `False`                                   |
+| order_enforce       | `True`                                    |
+| disable_env_checker | `False`                                   |
+| kwargs              | `{}`                                      |
+| additional_wrappers | `()`                                      |
+| vector_entry_point  | `None`                                    |
 
 ## Evaluation Environment Specs
 
