@@ -6,6 +6,7 @@ import tempfile
 import warnings
 from typing import Dict, Iterable, Optional, Tuple, Union
 
+from minari.dataset._env_spec import EnvSpecError
 from minari.dataset.minari_dataset import (
     MinariDataset,
     gen_dataset_id,
@@ -68,6 +69,9 @@ def load_dataset(dataset_id: str, download: bool = False):
     # are not fixed by downloading again, so they propagate unchanged.
     try:
         storage = MinariStorage.read(data_path)
+    except EnvSpecError:
+        # Replacing the local dataset cannot fix a registry mismatch.
+        raise
     except ValueError as e:
         if not download:
             raise ValueError(

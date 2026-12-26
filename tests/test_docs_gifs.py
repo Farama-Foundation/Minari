@@ -61,7 +61,7 @@ class ReplayEnv(gym.Env):
         self.state = float(self.np_random.integers(50)) + (options or {}).get("add", 0)
         return self._observation(), {}
 
-    def step(self, action):
+    def step(self, action: dict):
         self.steps += 1
         self.state += 10 + action["a"] + 2 * action["b"][0] + self.drift
         return self._observation(), 0.0, self.steps == 4, False, {}
@@ -80,12 +80,14 @@ def record(monkeypatch, tmp_path):
     def _record(seeds, data_format="hdf5", **kwargs):
         states = []
         env = DataCollector(gym.make(env_id, **kwargs), data_format=data_format)
+        replay_env = env.unwrapped
+        assert isinstance(replay_env, ReplayEnv)
         for seed in seeds:
             env.reset(seed=seed, options={"add": 5})
-            states.append(env.unwrapped.state)
+            states.append(replay_env.state)
             for i in range(4):
                 env.step({"a": i, "b": (i + 1,)})
-                states.append(env.unwrapped.state)
+                states.append(replay_env.state)
         env.create_dataset("example/replay-v0")
         env.close()
         return states
@@ -310,6 +312,30 @@ def test_get_cached_gif(
     assert gif_path.is_file() is (expected is True)
     if expected:
         assert gif_path.read_bytes() == GIF
+
+
+@pytest.mark.parametrize("content", [GIF, OUTDATED_GIF, None])
+def test_checked_out_gif(gif_tools, monkeypatch, tmp_path, content):
+    cache = tmp_path / "cache"
+    output = tmp_path / "output"
+    filename = "example/nested/replay-v0.gif"
+    monkeypatch.setenv("MINARI_GIF_CACHE_DIR", str(cache))
+    monkeypatch.setattr(gif_tools, "DATASET_FOLDER", output)
+    monkeypatch.setattr(gif_tools.generate_gif, "GIF_VERSION", b"minari-gif-version:1;")
+    monkeypatch.delattr(gif_tools.requests, "Session")
+
+    with pytest.raises(RuntimeError, match="Missing GIF cache directory"):
+        gif_tools._get_cached_gif("example/nested/replay-v0")
+
+    (cache / filename).parent.mkdir(parents=True)
+    if content is not None:
+        (cache / filename).write_bytes(content)
+
+    assert gif_tools._get_cached_gif("example/nested/replay-v0") is (content == GIF)
+    if content == GIF:
+        assert (output / filename).read_bytes() == GIF
+    else:
+        assert not (output / filename).exists()
 
 
 def test_generated_gif_is_a_valid_cache_entry(gif_tools, gif_cache, record, tmp_path):
