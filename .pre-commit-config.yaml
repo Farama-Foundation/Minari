@@ -84,6 +84,6 @@ repos:
         args:
           - --project=pyproject.toml
   - repo: https://github.com/python-jsonschema/check-jsonschema
-    rev: 0.29.3
+    rev: 0.40.0
     hooks:
       - id: check-github-workflows

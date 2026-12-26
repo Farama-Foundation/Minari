@@ -73,7 +73,7 @@ env.observation_space['mission'].sample()
 # Now that we have a custom observation space we need to define functions that
 # properly serialize and deserialize it.
 #
-# When creating a Minari dataset, the space data gets `serialized <https://minari.farama.org/content/dataset_standards/#space-serialization>`_
+# When creating a Minari dataset, the space data gets `serialized <https://minari.farama.org/content/dataset_standards/#supported-spaces>`_
 # to a JSON format before saving to disk. The `serialize_space <https://github.com/Farama-Foundation/Minari/blob/main/minari/serialization.py#L13C5-L13C20>`_
 # function takes care of this conversion for various supported Gymnasium spaces. To enable serialization
 # for a custom space we can register 2 new functions that will serialize the space into a JSON object

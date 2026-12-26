@@ -17,7 +17,7 @@ Implicit Q-Learning with TorchRL
 # - The basics of Implicit Q-Learning (IQL).
 # - Setting up an IQL training loop and training an agent.
 #
-# The IQL implementation here is based in part on the `offline IQL example script <https://github.com/pytorch/rl/blob/main/examples/iql/iql_offline.py>`_ in TorchRL. Other offline RL algorithms are available there as well.
+# The IQL implementation here is based in part on the `offline IQL example script <https://github.com/pytorch/rl/blob/main/sota-implementations/iql/iql_offline.py>`_ in TorchRL. Other offline RL algorithms are available there as well.
 
 # %%
 # Pre-requisites
@@ -91,7 +91,7 @@ from torchrl.envs import DoubleToFloat, TransformedEnv
 # We will be using the ``AdroitHandPen`` environment from `Gymnasium-Robotics <https://robotics.farama.org/envs/adroit_hand/adroit_pen/>`_. TorchRL is designed to be agnostic to different frameworks, so instead of working with a Gymnasium environment directly we load it using the ``GymEnv`` wrapper:
 
 # %%
-env_id = "AdroitHandPen-v1"
+env_id = "AdroitHandPen-v2"
 example_env = GymEnv(env_id, from_pixels=True, pixels_only=False)
 example_env.set_seed(seed)
 

@@ -6,6 +6,7 @@ import tempfile
 import warnings
 from typing import Dict, Iterable, Optional, Tuple, Union
 
+from minari.dataset._env_spec import EnvSpecError
 from minari.dataset.minari_dataset import (
     MinariDataset,
     gen_dataset_id,
@@ -14,6 +15,7 @@ from minari.dataset.minari_dataset import (
 from minari.dataset.minari_storage import MinariStorage
 from minari.storage import hosting
 from minari.storage.datasets_root_dir import get_dataset_path
+from minari.storage.remotes import split_remote_path
 
 
 # Use importlib due to circular import when: "from minari import __version__"
@@ -38,7 +40,8 @@ def load_dataset(dataset_id: str, download: bool = False):
     """Retrieve Minari dataset from local database.
 
     Args:
-        dataset_id (str): name id of Minari dataset
+        dataset_id (str): name id of Minari dataset. It can also be a complete remote path, e.g. `hf://farama-minari/D4RL/door/human-v2`;
+            the remote is only used to download the dataset, a local dataset with the same id is loaded whatever remote it comes from.
         download (bool): if `True` download the dataset if it is not found locally, or download it again
             if the local copy cannot be loaded, e.g. when files are missing or the metadata is unreadable
             after an interrupted download. Damaged data files are only detected when episodes are read.
@@ -47,6 +50,8 @@ def load_dataset(dataset_id: str, download: bool = False):
     Returns:
         MinariDataset
     """
+    remote_dataset_id = dataset_id
+    _, dataset_id = split_remote_path(dataset_id)
     file_path = get_dataset_path(dataset_id)
     data_path = os.path.join(file_path, "data")
 
@@ -56,7 +61,7 @@ def load_dataset(dataset_id: str, download: bool = False):
                 f"Dataset {dataset_id} not found locally at {file_path}. Use download=True to download the dataset."
             )
 
-        hosting.download_dataset(dataset_id)
+        hosting.download_dataset(remote_dataset_id)
         return MinariDataset(data_path)
 
     # Only storage-level errors mean the local copy is incomplete or corrupted, e.g. after an
@@ -64,17 +69,20 @@ def load_dataset(dataset_id: str, download: bool = False):
     # are not fixed by downloading again, so they propagate unchanged.
     try:
         storage = MinariStorage.read(data_path)
+    except EnvSpecError:
+        # Replacing the local dataset cannot fix a registry mismatch.
+        raise
     except ValueError as e:
         if not download:
             raise ValueError(
                 f"Dataset {dataset_id} found locally at {file_path} could not be loaded, it may be incomplete or corrupted: {e}. "
-                f"Use download=True or minari.download_dataset('{dataset_id}', force_download=True) to download it again, "
+                f"Use download=True or minari.download_dataset('{remote_dataset_id}', force_download=True) to download it again, "
                 f"or minari.delete_dataset('{dataset_id}') to remove it."
             ) from e
         warnings.warn(
             f"Dataset {dataset_id} found locally at {file_path} could not be loaded ({e}). Downloading it again."
         )
-        _redownload_dataset(dataset_id, file_path)
+        _redownload_dataset(remote_dataset_id, file_path)
         storage = MinariStorage.read(data_path)
 
     return MinariDataset(storage)
