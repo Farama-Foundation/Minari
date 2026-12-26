@@ -177,57 +177,20 @@ class HDF5Storage(MinariStorage):
                     assert (
                         episode_id <= total_episodes
                     ), "Invalid episode id; ids must be sequential."
-                    dict_buffer = {
-                        "observations": eps_buff.observations,
-                        "actions": eps_buff.actions,
-                        "rewards": eps_buff.rewards,
-                        "terminations": eps_buff.terminations,
-                        "truncations": eps_buff.truncations,
-                        "infos": eps_buff.infos,
-                    }
-                    spaces_map = None
-                    if self._jpeg_encoding:
-                        spaces_map = {
-                            "observations": self.observation_space,
-                            "actions": self._action_space,
-                        }
-                    episode_group = _get_from_h5py(file, f"episode_{episode_id}")
                     if episode_id < total_episodes:
-                        # Check everything first, so a rejected append changes nothing.
-                        num_steps = len(eps_buff.rewards)
-                        for key, value in dict_buffer.items():
-                            stored = episode_group.get(key)
-                            if key == "infos" and not value and not len(stored or ()):
-                                continue  # Empty infos can be missing or an empty group.
-                            space = spaces_map.get(key) if spaces_map else None
-                            _check_append(key, value, stored, num_steps, space)
-                        if eps_buff.seed is not None:
-                            assert "seed" not in episode_group.attrs.keys()
-                        if eps_buff.options is not None:
-                            assert "options" not in episode_group.attrs.keys()
-
-                    try:
-                        episode_group.attrs["id"] = episode_id
-                        if eps_buff.seed is not None:
-                            episode_group.attrs["seed"] = eps_buff.seed
-                        if eps_buff.options is not None:
-                            flatten_option = flatten_dict(eps_buff.options, "options")
-                            episode_group.attrs.update(flatten_option)
-
-                        episode_steps = len(eps_buff.rewards)
-                        episode_group.attrs["total_steps"] = (
-                            int(episode_group.attrs.get("total_steps", 0))
-                            + episode_steps
-                        )
-                        _add_episode_to_group(
-                            dict_buffer, episode_group, spaces=spaces_map
-                        )
-                    except Exception:
-                        # Don't leave a new episode half written.
-                        if episode_id == total_episodes:
+                        stored = file[f"episode_{episode_id}"]
+                        assert isinstance(stored, h5py.Group)
+                        self._append_episode(eps_buff, stored)
+                    else:
+                        try:
+                            episode_group = file.create_group(f"episode_{episode_id}")
+                            self._write_episode(eps_buff, episode_group)
+                            episode_group.attrs["id"] = episode_id
+                        except Exception:
+                            # Don't leave a new episode half written.
                             del file[f"episode_{episode_id}"]
-                        raise
-                    written_steps += episode_steps
+                            raise
+                    written_steps += len(eps_buff.rewards)
                     written_episodes = len(file.keys())
         finally:
             # If an episode is rejected, still count the ones written before it.
@@ -238,6 +201,49 @@ class HDF5Storage(MinariStorage):
                     "dataset_size": self.get_size(),
                 }
             )
+
+    def _write_episode(self, eps_buff: EpisodeBuffer, episode_group: h5py.Group):
+        if eps_buff.seed is not None:
+            episode_group.attrs["seed"] = eps_buff.seed
+        if eps_buff.options is not None:
+            episode_group.attrs.update(flatten_dict(eps_buff.options, "options"))
+        episode_group.attrs["total_steps"] = len(eps_buff.rewards)
+
+        dict_buffer = {
+            "observations": eps_buff.observations,
+            "actions": eps_buff.actions,
+            "rewards": eps_buff.rewards,
+            "terminations": eps_buff.terminations,
+            "truncations": eps_buff.truncations,
+            "infos": eps_buff.infos,
+        }
+        _add_episode_to_group(dict_buffer, episode_group, spaces=self._image_spaces())
+
+    def _append_episode(self, eps_buff: EpisodeBuffer, stored: h5py.Group):
+        # Write the new steps to a file in memory first. If they can't be encoded or
+        # don't fit the stored episode, this raises before the episode is changed.
+        with h5py.File(io.BytesIO(), "w") as staged:
+            self._write_episode(eps_buff, staged)
+            _check_reset_metadata(staged, stored)
+
+            num_steps = len(eps_buff.rewards)
+            keys = ["observations", "actions", "rewards", "terminations", "truncations"]
+            # Empty infos can be missing or an empty group.
+            if len(staged.get("infos", ())) or len(stored.get("infos", ())):
+                keys.append("infos")
+            for key in keys:
+                _check_append(key, staged.get(key), stored.get(key), num_steps)
+
+            _append_group(staged, stored)
+            for name, value in staged.attrs.items():
+                if name == "total_steps":
+                    value = int(stored.attrs[name]) + num_steps
+                stored.attrs[name] = value
+
+    def _image_spaces(self) -> Optional[Dict[str, gym.Space]]:
+        if not self._jpeg_encoding:
+            return None
+        return {"observations": self.observation_space, "actions": self._action_space}
 
 
 def _get_from_h5py(group: h5py.Group, name: str) -> h5py.Group:
@@ -250,75 +256,118 @@ def _get_from_h5py(group: h5py.Group, name: str) -> h5py.Group:
     return subgroup
 
 
-def _check_append(name: str, data: Any, stored: Any, num_steps: int, space: Any = None):
-    """Raise a ValueError if `data` can't be appended to `stored`.
-
-    `space` is only needed for values that can be stored as JPEG images.
-    """
-    subspaces: Dict[str, gym.Space] = {}
-    if isinstance(space, gym.spaces.Dict):
-        subspaces = dict(space.spaces)
-    elif isinstance(space, gym.spaces.Tuple):
-        subspaces = {f"_index_{i}": sub for i, sub in enumerate(space.spaces)}
-
-    if isinstance(data, tuple):
-        data = {f"_index_{i}": value for i, value in enumerate(data)}
-    elif isinstance(data, list) and data and isinstance(data[0], OrderedDict):
-        data = {key: [entry[key] for entry in data] for key in data[0]}
-
-    if isinstance(data, dict) or isinstance(stored, h5py.Group):
-        if isinstance(data, dict):
-            # None values are not stored.
-            data = {key: value for key, value in data.items() if value is not None}
+def _check_reset_metadata(staged: h5py.Group, stored: h5py.Group):
+    """Raise a ValueError if the seed or options differ from the stored ones."""
+    for name in ("seed", "options"):
+        new, old = (
+            {k: v for k, v in group.attrs.items() if k.split("/")[0] == name}
+            for group in (staged, stored)
+        )
         if (
-            not isinstance(data, dict)
-            or not isinstance(stored, h5py.Group)
-            or data.keys() != stored.keys()
-        ):
-            raise ValueError(f"Can't append {name}: the keys don't match the episode.")
-        for key, value in data.items():
-            _check_append(
-                f"{name}/{key}", value, stored[key], num_steps, subspaces.get(key)
+            new
+            and old
+            and (
+                new.keys() != old.keys()
+                or not all(np.array_equal(new[k], old[k]) for k in new)
             )
+        ):
+            raise ValueError(f"Can't append: the {name} doesn't match the episode.")
+
+
+def _append_group(staged: h5py.Group, stored: h5py.Group):
+    """Append the datasets of `staged`, which passed `_check_append`, to `stored`."""
+    for key, new in staged.items():
+        if isinstance(new, h5py.Group):
+            if len(new) > 0:
+                _append_group(new, stored[key])
+            continue
+
+        old = stored[key]
+        if _is_jpeg_dataset(old):
+            # JPEG frames have a fixed size, so replace instead of resize.
+            frames = [*old[()], *new[()]]
+            del stored[key]
+            _create_jpeg_dataset(stored, key, frames)
+            continue
+
+        dtype = _get_append_dtype(new, old)
+        values = new[()].astype(dtype)
+        if dtype != old.dtype:
+            # For example, integer rewards followed by float rewards.
+            values = np.concatenate([old[()].astype(dtype), values])
+            maxshape = old.maxshape
+            del stored[key]
+            stored.create_dataset(key, data=values, chunks=True, maxshape=maxshape)
+        else:
+            old.resize((len(old) + len(values), *old.shape[1:]))
+            old[len(old) - len(values) :] = values
+
+
+def _is_jpeg_dataset(dataset: h5py.Dataset) -> bool:
+    # All the other datasets can be resized.
+    return dataset.ndim > 0 and dataset.maxshape[0] is not None
+
+
+def _create_jpeg_dataset(group: h5py.Group, key: str, frames: List[np.ndarray]):
+    dt = None
+    if any(f.shape != frames[0].shape for f in frames):
+        dt = h5py.vlen_dtype(np.uint8)
+    group.create_dataset(key, data=frames, dtype=dt, chunks=True)
+
+
+def _check_append(name: str, new: Any, old: Any, num_steps: int):
+    """Raise a ValueError if the staged `new` can't be appended to the stored `old`."""
+    if isinstance(new, h5py.Group) and isinstance(old, h5py.Group):
+        if new.keys() != old.keys():
+            raise ValueError(f"Can't append {name}: the keys don't match the episode.")
+        for key in new:
+            _check_append(f"{name}/{key}", new[key], old[key], num_steps)
         return
 
-    values = np.asarray(data)
-    if values.ndim == 0 or len(values) != num_steps:
+    if not isinstance(new, h5py.Dataset) or not isinstance(old, h5py.Dataset):
+        raise ValueError(f"Can't append {name}: the keys don't match the episode.")
+    if new.ndim == 0 or old.ndim == 0 or len(new) != num_steps:
         raise ValueError(f"Can't append {name}: expected one value per step.")
-    if space is not None and is_image_space(space):
-        # The stored frames are encoded, so compare with the space instead.
-        same_type = values.dtype == space.dtype
-        step_shape = space.shape
+
+    if _is_jpeg_dataset(new) or _is_jpeg_dataset(old):
+        matches = _is_jpeg_dataset(new) and _is_jpeg_dataset(old)
+        if matches:
+            formats = {_get_frame_format(frame) for frame in [old[0], *new[()]]}
+            matches = len(formats) == 1
     else:
-        same_type = _get_append_dtype(stored, values) is not None
-        step_shape = stored.shape[1:]
-    if not same_type or values.shape[1:] != step_shape:
+        matches = (
+            new.shape[1:] == old.shape[1:] and _get_append_dtype(new, old) is not None
+        )
+    if not matches:
         raise ValueError(
             f"Can't append {name}: the shape or type doesn't match the episode."
         )
 
 
-def _get_append_dtype(stored: h5py.Dataset, values: np.ndarray) -> Optional[np.dtype]:
-    """Get a dtype that holds the stored and the new values exactly, if there is one."""
-    if stored.dtype.kind == "O":  # Strings of any length
-        is_text = all(isinstance(value, str) for value in values.flat)
-        return stored.dtype if is_text else None
-    if values.dtype.kind in "OU" or (stored.dtype.kind == "S") != (
-        values.dtype.kind == "S"
-    ):
-        return None
-    if _can_hold(stored.dtype, values):
-        return stored.dtype
-    dtype = np.result_type(stored.dtype, values.dtype)
-    if _can_hold(dtype, values) and _can_hold(dtype, stored[()]):
+def _get_frame_format(frame: np.ndarray) -> Tuple[Any, str]:
+    image = Image.open(io.BytesIO(frame))
+    return image.size, image.mode
+
+
+def _get_append_dtype(new: h5py.Dataset, old: h5py.Dataset) -> Optional[np.dtype]:
+    """Get a dtype that holds the values of both exactly, if there is one."""
+    if new.dtype.kind in "OS" or old.dtype.kind in "OS":
+        if new.dtype.kind == old.dtype.kind == "S":
+            return np.promote_types(new.dtype, old.dtype)
+        same = h5py.check_string_dtype(new.dtype) == h5py.check_string_dtype(old.dtype)
+        return old.dtype if same else None
+    if _can_hold(old.dtype, new[()]):
+        return old.dtype
+    dtype = np.promote_types(new.dtype, old.dtype)
+    if _can_hold(dtype, new[()]) and _can_hold(dtype, old[()]):
         return dtype
     return None
 
 
 def _can_hold(dtype: np.dtype, values: np.ndarray) -> bool:
     """Check if `values` can be stored as `dtype` without changing them."""
-    if values.dtype.kind in "iu" and dtype.kind in "iuf" and values.size > 0:
-        if dtype.kind == "f":
+    if values.dtype.kind in "iu" and dtype.kind in "iufc" and values.size > 0:
+        if dtype.kind in "fc":
             # Larger integers are rounded.
             high = 2 ** (np.finfo(dtype).nmant + 1)
             low = -high
@@ -366,32 +415,7 @@ def _add_episode_to_group(
             _add_episode_to_group(dict_data, episode_group_to_clear)
         # leaf data
         elif isinstance(space, gym.Space) and is_image_space(space):
-            frames = [encode_frame(f) for f in data]
-            if key in episode_group:
-                stored = episode_group[key]
-                assert isinstance(stored, h5py.Dataset)
-                # JPEG datasets have a fixed size, so replace instead of resize.
-                frames = [*stored[()], *frames]
-                del episode_group[key]
-            dt = None
-            if any(f.shape != frames[0].shape for f in frames):
-                dt = h5py.vlen_dtype(np.uint8)
-            episode_group.create_dataset(key, data=frames, dtype=dt, chunks=True)
-        elif key in episode_group:
-            dataset = episode_group[key]
-            assert isinstance(dataset, h5py.Dataset)
-            dtype = _get_append_dtype(dataset, np.asarray(data))
-            if dtype is not None and dtype != dataset.dtype:
-                # For example, integer rewards followed by float rewards.
-                values = np.concatenate([dataset[()], data]).astype(dtype)
-                maxshape = dataset.maxshape
-                del episode_group[key]
-                episode_group.create_dataset(
-                    key, data=values, chunks=True, maxshape=maxshape
-                )
-            else:
-                dataset.resize((dataset.shape[0] + len(data), *dataset.shape[1:]))
-                dataset[-len(data) :] = data
+            _create_jpeg_dataset(episode_group, key, [encode_frame(f) for f in data])
         elif not isinstance(data, Iterable):
             episode_group.create_dataset(key, data=data)
         else:

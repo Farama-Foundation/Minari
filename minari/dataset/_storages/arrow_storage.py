@@ -104,31 +104,34 @@ class ArrowStorage(MinariStorage):
             )
         return batches[0]
 
-    def get_episodes(self, episode_indices: Iterable[int]) -> Iterable[dict]:
-        def _to_dict(id, episode):
-            return {
-                "id": id,
-                "observations": _decode_space(
-                    self.observation_space,
-                    episode["observations"],
-                    jpeg_encoding=self._read_jpeg_encoding,
-                ),
-                "actions": _decode_space(
-                    self.action_space,
-                    episode["actions"][:-1],
-                    jpeg_encoding=self._read_jpeg_encoding,
-                ),
-                "rewards": np.asarray(episode["rewards"])[:-1],
-                "terminations": np.asarray(episode["terminations"])[:-1],
-                "truncations": np.asarray(episode["truncations"])[:-1],
-                "infos": (
-                    _decode_info(episode["infos"])
-                    if "infos" in episode.column_names
-                    else {}
-                ),
-            }
+    def _decode_episode(self, id: int, episode: pa.RecordBatch) -> dict:
+        return {
+            "id": id,
+            "observations": _decode_space(
+                self.observation_space,
+                episode["observations"],
+                jpeg_encoding=self._read_jpeg_encoding,
+            ),
+            "actions": _decode_space(
+                self.action_space,
+                episode["actions"][:-1],
+                jpeg_encoding=self._read_jpeg_encoding,
+            ),
+            "rewards": np.asarray(episode["rewards"])[:-1],
+            "terminations": np.asarray(episode["terminations"])[:-1],
+            "truncations": np.asarray(episode["truncations"])[:-1],
+            "infos": (
+                _decode_info(episode["infos"])
+                if "infos" in episode.column_names
+                else {}
+            ),
+        }
 
-        return (_to_dict(ep_id, self._read_episode(ep_id)) for ep_id in episode_indices)
+    def get_episodes(self, episode_indices: Iterable[int]) -> Iterable[dict]:
+        return (
+            self._decode_episode(ep_id, self._read_episode(ep_id))
+            for ep_id in episode_indices
+        )
 
     def update_episodes(self, episodes: Iterable[EpisodeBuffer]):
         total_steps = self.total_steps
@@ -193,6 +196,11 @@ class ArrowStorage(MinariStorage):
                     episode_steps + pad, episode_id, dtype=np.int32
                 )
                 episode_batch = pa.RecordBatch.from_pydict(episode_batch)
+                if appending:
+                    # Fail before writing if the new steps can't be read back together
+                    # with the stored ones, for example images of another size.
+                    first_row = max(len(stored) - 2, 0)
+                    self._decode_episode(episode_id, episode_batch.slice(first_row))
 
                 episode_metadata: dict = {
                     "id": episode_id,
@@ -203,7 +211,14 @@ class ArrowStorage(MinariStorage):
                 if episode_data.options is not None:
                     episode_metadata["options"] = episode_data.options
                 # Fail before writing the steps if the options can't be stored.
-                json.dumps(episode_metadata, cls=NumpyEncoder)
+                episode_metadata = json.loads(
+                    json.dumps(episode_metadata, cls=NumpyEncoder)
+                )
+                if appending:
+                    stored_metadata = next(
+                        iter(self.get_episode_metadata([episode_id]))
+                    )
+                    _keep_reset_metadata(episode_metadata, stored_metadata)
 
                 ds.write_dataset(
                     episode_batch,
@@ -241,6 +256,15 @@ class ParquetStorage(ArrowStorage):
         jpeg_encoding: bool = True,
     ):
         super().__init__(data_path, observation_space, action_space, jpeg_encoding)
+
+
+def _keep_reset_metadata(new: Dict, stored: Dict):
+    """Keep the stored seed and options, and raise a ValueError if the new ones differ."""
+    for name in ("seed", "options"):
+        if stored.get(name) in (None, {}):
+            continue
+        if new.pop(name, None) not in (None, {}, stored[name]):
+            raise ValueError(f"Can't append: the {name} doesn't match the episode.")
 
 
 def _check_keys(name: str, first: pa.DataType, second: pa.DataType):
