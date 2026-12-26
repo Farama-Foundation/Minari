@@ -237,7 +237,18 @@ def _encode_space(
         values = values.reshape(values.shape[0], -1)
         values = np.pad(values, ((0, pad), (0, 0)))
         dtype = pa.list_(pa.from_numpy_dtype(space.dtype), list_size=values.shape[1])
-        return pa.FixedSizeListArray.from_arrays(values.reshape(-1), type=dtype)
+        values = values.reshape(-1)
+        array = pa.array(values, type=dtype.value_type)
+        if values.dtype not in (space.dtype, object):
+            # A space can contain values of another dtype, e.g. bool arrays in MultiBinary.
+            # Arrow rounds or overflows some values that the dtype can't hold.
+            stored_values = array.to_numpy(zero_copy_only=False)
+            if not np.array_equal(stored_values, values, equal_nan=True):
+                raise ValueError(
+                    f"Can't store {values.dtype} values as {space.dtype}, the dtype of "
+                    f"{space}, without changing them."
+                )
+        return pa.FixedSizeListArray.from_arrays(array, type=dtype)
     elif isinstance(space, gym.spaces.Discrete):
         values = np.asarray(values).reshape(-1, 1)
         values = np.pad(values, ((0, pad), (0, 0)))
