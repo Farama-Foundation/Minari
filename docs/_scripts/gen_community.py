@@ -4,8 +4,7 @@ import os
 import pathlib
 import re
 import warnings
-from collections import defaultdict
-from typing import OrderedDict
+from collections import OrderedDict, defaultdict
 
 import yaml
 from gen_dataset_md import (
@@ -170,7 +169,9 @@ def _generate_dataset_group_pages(group_entry):
     display_name = group_entry.get("display_name", "")
 
     if not dataset_group:
-        warnings.warn(f"Skipping group entry without dataset_group: {group_entry}")
+        warnings.warn(
+            f"Skipping group entry without dataset_group: {group_entry}", stacklevel=2
+        )
         return None
 
     remote_path, prefix = _parse_dataset_group(dataset_group)
@@ -183,7 +184,7 @@ def _generate_dataset_group_pages(group_entry):
         )
 
         if not remote_datasets:
-            warnings.warn(f"No datasets found in {dataset_group}")
+            warnings.warn(f"No datasets found in {dataset_group}", stacklevel=2)
             return None
 
         # Create group folder under community/

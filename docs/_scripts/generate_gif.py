@@ -61,7 +61,7 @@ def _matches_recording(space, recorded, replayed, jpeg_encoding):
     if isinstance(space, gym.spaces.Tuple):
         return len(recorded) == len(replayed) and all(
             _matches_recording(*values, jpeg_encoding)
-            for values in zip(space.spaces, recorded, replayed)
+            for values in zip(space.spaces, recorded, replayed, strict=False)
         )
     if isinstance(space, gym.spaces.Text):
         return recorded == replayed
@@ -114,7 +114,9 @@ def _replay(dataset, env):
     Raises ReplayDivergedError at the first observation that differs from the recording.
     """
     metadatas = dataset.storage.get_episode_metadata(dataset.episode_indices)
-    for i, (episode, metadata) in enumerate(zip(dataset.iterate_episodes(), metadatas)):
+    for i, (episode, metadata) in enumerate(
+        zip(dataset.iterate_episodes(), metadatas, strict=False)
+    ):
         seed = metadata.get("seed")
         if seed is None:
             if i == 0:
@@ -158,8 +160,8 @@ def generate_gif(dataset_id, path, num_frames=512, fps=32, *, download=False):
     images = []
 
     try:
-        for image in islice(_replay(dataset, env), num_frames):
-            images.append(image)
+        # extend() keeps the frames yielded before a ReplayDivergedError
+        images.extend(islice(_replay(dataset, env), num_frames))
     except ReplayDivergedError as e:
         if len(images) < fps:
             raise

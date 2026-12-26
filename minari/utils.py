@@ -4,16 +4,19 @@ import copy
 import importlib.metadata
 import os
 import re
+import shutil
 import warnings
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from collections.abc import Callable, Iterable
+from typing import Any
 
 import gymnasium as gym
 import numpy as np
 from gymnasium.core import ActType, ObsType
 from gymnasium.envs.registration import EnvSpec
-from gymnasium.wrappers import RecordEpisodeStatistics  # type: ignore
+from gymnasium.wrappers import RecordEpisodeStatistics
 
 from minari.data_collector.episode_buffer import EpisodeBuffer
+from minari.dataset._env_spec import resolve_env_spec
 from minari.dataset.minari_dataset import MinariDataset, parse_dataset_id
 from minari.dataset.minari_storage import MinariStorage
 from minari.namespace import create_namespace, list_local_namespaces
@@ -26,7 +29,7 @@ __version__ = importlib.metadata.version("minari")
 
 
 def validate_datasets_to_combine(
-    datasets_to_combine: List[MinariDataset],
+    datasets_to_combine: list[MinariDataset],
 ) -> EnvSpec | None:
     """Check if the given datasets can be combined.
 
@@ -113,7 +116,7 @@ class RandomPolicy:
         return self.action_space.sample()
 
 
-def combine_datasets(datasets_to_combine: List[MinariDataset], new_dataset_id: str):
+def combine_datasets(datasets_to_combine: list[MinariDataset], new_dataset_id: str):
     """Combine a group of MinariDataset in to a single dataset with its own name id.
 
     The new dataset will contain a metadata attribute `combined_datasets` containing a list
@@ -171,8 +174,8 @@ def combine_datasets(datasets_to_combine: List[MinariDataset], new_dataset_id: s
 
 
 def split_dataset(
-    dataset: MinariDataset, sizes: List[int], seed: Optional[int] = None
-) -> List[MinariDataset]:
+    dataset: MinariDataset, sizes: list[int], seed: int | None = None
+) -> list[MinariDataset]:
     """Split a MinariDataset in multiple datasets.
 
     Args:
@@ -244,7 +247,7 @@ def _generate_dataset_path(dataset_id: str) -> str | os.PathLike:
 
 
 def _warn_on_unrecreatable_wrappers(
-    env_spec: Optional[EnvSpec],
+    env_spec: EnvSpec | None,
     recover_call: str,
     alternative: str,
     stacklevel: int = 3,
@@ -279,21 +282,21 @@ def _warn_on_unrecreatable_wrappers(
 
 def _generate_dataset_metadata(
     dataset_id: str,
-    env_spec: Optional[EnvSpec],
-    eval_env: Optional[str | gym.Env | EnvSpec],
-    algorithm_name: Optional[str],
-    author: Optional[str | set[str]],
-    author_email: Optional[str | set[str]],
-    code_permalink: Optional[str],
-    ref_min_score: Optional[float],
-    ref_max_score: Optional[float],
-    expert_policy: Optional[Callable[[ObsType], ActType]],
+    env_spec: EnvSpec | None,
+    eval_env: str | gym.Env | EnvSpec | None,
+    algorithm_name: str | None,
+    author: str | set[str] | None,
+    author_email: str | set[str] | None,
+    code_permalink: str | None,
+    ref_min_score: float | None,
+    ref_max_score: float | None,
+    expert_policy: Callable[[ObsType], ActType] | None,
     num_episodes_average_score: int,
-    description: Optional[str],
-    requirements: Optional[list],
-) -> Dict[str, Any]:
+    description: str | None,
+    requirements: list | None,
+) -> dict[str, Any]:
     """Return the metadata dictionary of the dataset."""
-    dataset_metadata: Dict[str, Any] = {
+    dataset_metadata: dict[str, Any] = {
         "dataset_id": dataset_id,
     }
     # NoneType warnings
@@ -301,6 +304,7 @@ def _generate_dataset_metadata(
         warnings.warn(
             "`code_permalink` is set to None. For reproducibility purposes it is highly recommended to link your dataset to versioned code.",
             UserWarning,
+            stacklevel=2,
         )
     else:
         dataset_metadata["code_permalink"] = code_permalink
@@ -309,6 +313,7 @@ def _generate_dataset_metadata(
         warnings.warn(
             "`author` is set to None. For longevity purposes it is highly recommended to provide an author name.",
             UserWarning,
+            stacklevel=2,
         )
     else:
         dataset_metadata["author"] = {author} if isinstance(author, str) else author
@@ -317,6 +322,7 @@ def _generate_dataset_metadata(
         warnings.warn(
             "`author_email` is set to None. For longevity purposes it is highly recommended to provide an author email, or some other obvious contact information.",
             UserWarning,
+            stacklevel=2,
         )
     else:
         dataset_metadata["author_email"] = (
@@ -327,6 +333,7 @@ def _generate_dataset_metadata(
         warnings.warn(
             "`algorithm_name` is set to None. For reproducibility purpose it's highly recommended to set your algorithm",
             UserWarning,
+            stacklevel=2,
         )
     else:
         dataset_metadata["algorithm_name"] = algorithm_name
@@ -335,6 +342,7 @@ def _generate_dataset_metadata(
         warnings.warn(
             "`description` is set to None. For longevity purposes it is highly recommended to provide a description of the dataset",
             UserWarning,
+            stacklevel=2,
         )
     else:
         dataset_metadata["description"] = description
@@ -351,6 +359,7 @@ def _generate_dataset_metadata(
             f"`eval_env` is set to None. If another environment is intended to be used for evaluation please specify corresponding Gymnasium environment (gym.Env | gym.envs.registration.EnvSpec). "
             f"If None the environment used to collect the data (`env={env_spec}`) will be used for this purpose.",
             UserWarning,
+            stacklevel=2,
         )
         eval_env_spec = env_spec
     else:
@@ -377,6 +386,7 @@ def _generate_dataset_metadata(
         warnings.warn(
             "env_spec is None, no environment spec is provided during collection for this dataset",
             UserWarning,
+            stacklevel=2,
         )
 
     if eval_env_spec is not None and (
@@ -400,6 +410,11 @@ def _generate_dataset_metadata(
         dataset_metadata["ref_max_score"] = ref_max_score
         dataset_metadata["ref_min_score"] = ref_min_score
         dataset_metadata["num_episodes_average_score"] = num_episodes_average_score
+    elif ref_min_score is not None and ref_max_score is not None:
+        # Without an environment the scores cannot be estimated, but the ones
+        # given by the user can still be stored.
+        dataset_metadata["ref_max_score"] = ref_max_score
+        dataset_metadata["ref_min_score"] = ref_min_score
 
     if requirements is not None:
         dataset_metadata["requirements"] = requirements
@@ -408,22 +423,22 @@ def _generate_dataset_metadata(
 
 def create_dataset_from_buffers(
     dataset_id: str,
-    buffer: List[EpisodeBuffer],
-    env: Optional[str | gym.Env | EnvSpec] = None,
-    eval_env: Optional[str | gym.Env | EnvSpec] = None,
-    algorithm_name: Optional[str] = None,
-    author: Optional[str | set[str]] = None,
-    author_email: Optional[str | set[str]] = None,
-    code_permalink: Optional[str] = None,
-    action_space: Optional[gym.spaces.Space] = None,
-    observation_space: Optional[gym.spaces.Space] = None,
-    ref_min_score: Optional[float] = None,
-    ref_max_score: Optional[float] = None,
-    expert_policy: Optional[Callable[[ObsType], ActType]] = None,
+    buffer: list[EpisodeBuffer],
+    env: str | gym.Env | EnvSpec | None = None,
+    eval_env: str | gym.Env | EnvSpec | None = None,
+    algorithm_name: str | None = None,
+    author: str | set[str] | None = None,
+    author_email: str | set[str] | None = None,
+    code_permalink: str | None = None,
+    action_space: gym.spaces.Space | None = None,
+    observation_space: gym.spaces.Space | None = None,
+    ref_min_score: float | None = None,
+    ref_max_score: float | None = None,
+    expert_policy: Callable[[ObsType], ActType] | None = None,
     num_episodes_average_score: int = 100,
-    description: Optional[str] = None,
-    data_format: Optional[str] = None,
-    requirements: Optional[list] = None,
+    description: str | None = None,
+    data_format: str | None = None,
+    requirements: list | None = None,
     *,
     jpeg_encoding: bool = True,
 ):
@@ -461,87 +476,112 @@ def create_dataset_from_buffers(
         MinariDataset
     """
     dataset_path = _generate_dataset_path(dataset_id)
-
-    if env is None:
-        env_spec = None
-        if observation_space is None or action_space is None:
-            raise ValueError(
-                "Both observation space and action space must be provided, if env is None"
-            )
-    else:
-        if isinstance(env, EnvSpec):
-            env_spec = env
-        elif isinstance(env, str):
-            env_spec = gym.spec(env)
-        elif isinstance(env, gym.Env):
-            env_spec = env.spec
+    try:
+        if env is None:
+            env_spec = None
+            if observation_space is None or action_space is None:
+                raise ValueError(
+                    "Both observation space and action space must be provided, if env is None"
+                )
         else:
-            raise TypeError("Unsupported env type")
+            if isinstance(env, EnvSpec):
+                env_spec = env
+            elif isinstance(env, str):
+                env_spec = gym.spec(env)
+            elif isinstance(env, gym.Env):
+                env_spec = env.spec
+            else:
+                raise TypeError("Unsupported env type")
 
-        _warn_on_unrecreatable_wrappers(
+            _warn_on_unrecreatable_wrappers(
+                env_spec,
+                recover_call="recover_environment()",
+                alternative="If possible, pass an `env` without them.",
+            )
+
+            gym_env: gym.Env = gym.make(env) if isinstance(env, (str, EnvSpec)) else env
+            observation_space = observation_space or gym_env.observation_space
+            action_space = action_space or gym_env.action_space
+
+        namespace = parse_dataset_id(dataset_id)[0]
+        if namespace is not None and namespace not in list_local_namespaces():
+            create_namespace(namespace)
+
+        metadata = _generate_dataset_metadata(
+            dataset_id,
             env_spec,
-            recover_call="recover_environment()",
-            alternative="If possible, pass an `env` without them.",
+            eval_env,
+            algorithm_name,
+            author,
+            author_email,
+            code_permalink,
+            ref_min_score,
+            ref_max_score,
+            expert_policy,
+            num_episodes_average_score,
+            description,
+            requirements,
+        )
+        data_format_kwarg = (
+            {"data_format": data_format} if data_format is not None else {}
+        )
+        storage = MinariStorage.new(
+            dataset_path,
+            observation_space=observation_space,
+            action_space=action_space,
+            env_spec=env_spec,
+            jpeg_encoding=jpeg_encoding,
+            **data_format_kwarg,
         )
 
-        gym_env: gym.Env = gym.make(env) if isinstance(env, (str, EnvSpec)) else env
-        observation_space = observation_space or gym_env.observation_space
-        action_space = action_space or gym_env.action_space
-
-    namespace = parse_dataset_id(dataset_id)[0]
-    if namespace is not None and namespace not in list_local_namespaces():
-        create_namespace(namespace)
-
-    metadata = _generate_dataset_metadata(
-        dataset_id,
-        env_spec,
-        eval_env,
-        algorithm_name,
-        author,
-        author_email,
-        code_permalink,
-        ref_min_score,
-        ref_max_score,
-        expert_policy,
-        num_episodes_average_score,
-        description,
-        requirements,
-    )
-    data_format_kwarg = {"data_format": data_format} if data_format is not None else {}
-    storage = MinariStorage.new(
-        dataset_path,
-        observation_space=observation_space,
-        action_space=action_space,
-        env_spec=env_spec,
-        jpeg_encoding=jpeg_encoding,
-        **data_format_kwarg,
-    )
-
-    storage.update_metadata(metadata)
-    storage.update_episodes(buffer)
-    return MinariDataset(storage)
+        storage.update_metadata(metadata)
+        storage.update_episodes(buffer)
+        return MinariDataset(storage)
+    except BaseException:
+        shutil.rmtree(os.path.dirname(dataset_path), ignore_errors=True)
+        raise
 
 
 def get_normalized_score(dataset: MinariDataset, returns: np.ndarray) -> np.ndarray:
-    r"""Normalize undiscounted return of an episode.
+    r"""Normalize undiscounted episode returns using the dataset's reference scores.
 
-    This function was originally provided in the `D4RL repository <https://github.com/Farama-Foundation/D4RL/blob/71a9549f2091accff93eeff68f1f3ab2c0e0a288/d4rl/offline_env.py#L71>`_.
-    The computed normalized episode return (normalized score) facilitates the comparison of algorithm performance across different tasks. The returned normalized score will be in a range between 0 and 1.
-    Where 0 corresponds to the minimum reference score calculated as the average of episode returns collected from a random policy in the environment, and 1 corresponds to a maximum reference score computed as
-    the average of episode returns from an hypothetical expert policy. These two values are stored as optional attributes in a MinariDataset as `ref_min_score` and `ref_max_score` respectively.
-
-    The formula to normalize an episode return is:
+    For distinct reference scores, the minimum maps to 0 and the maximum to 1.
+    Scores are not clipped: a return above the upper reference can score
+    more than 1, and one below the lower reference can score less than 0.
 
     .. math:: normalize\_score = \frac{return - ref\_min\_score}{ref\_max\_score - ref\_min\_score}
 
-    .. warning:: This utility function is under testing and will not be available in every Minari dataset. For now, only the datasets imported from D4RL will contain the `ref_min_score` and `ref_max_score` attributes.
+    Reference scores are optional metadata. They need not be the smallest
+    and largest returns in the dataset. They typically represent the
+    average returns of random and expert policies. When creating a dataset,
+    you can supply custom scores (see :func:`minari.create_dataset_from_buffers`).
+
+    Check that both scores exist and differ to avoid dividing by zero. For a
+    loaded dataset with reference scores of 0 and 100, this example gives
+    scores of 0, 0.5 and 1.2:
+
+    .. code-block:: python
+
+        import minari
+        import numpy as np
+
+        metadata = dataset.storage.metadata
+        low = metadata.get("ref_min_score")
+        high = metadata.get("ref_max_score")
+        if low is not None and high is not None and low != high:
+            scores = minari.get_normalized_score(dataset, np.array([0.0, 50.0, 120.0]))
+
+    This function was originally provided in the `D4RL repository <https://github.com/Farama-Foundation/D4RL/blob/71a9549f2091accff93eeff68f1f3ab2c0e0a288/d4rl/offline_env.py#L71>`_.
 
     Args:
-        dataset (MinariDataset): the MinariDataset with respect to which normalize the score. Must contain the reference score attributes `ref_min_score` and `ref_max_score`.
-        returns (np.ndarray): a single value or array of episode undiscounted returns to normalize.
+        dataset (MinariDataset): Dataset providing the reference scores.
+        returns (np.ndarray): A single undiscounted episode return or an array of returns.
 
     Returns:
-        normalized_scores
+        Normalized scores with the same shape as the input returns.
+
+    Raises:
+        ValueError: If either reference score is missing or set to ``None``.
     """
     ref_min_score = dataset.storage.metadata.get("ref_min_score")
     ref_max_score = dataset.storage.metadata.get("ref_max_score")
@@ -554,15 +594,15 @@ def get_normalized_score(dataset: MinariDataset, returns: np.ndarray) -> np.ndar
     return (returns - ref_min_score) / (ref_max_score - ref_min_score)
 
 
-def get_env_spec_dict(env_spec: EnvSpec) -> Dict[str, str]:
+def get_env_spec_dict(env_spec: EnvSpec) -> dict[str, str]:
     """Create dict of the environment specs, including observation and action space."""
-    env: Optional[gym.Env] = None
+    env: gym.Env | None = None
     try:
-        env = new_env = gym.make(env_spec)
+        env = new_env = gym.make(resolve_env_spec(env_spec, for_spaces=True))
         action_space_table = new_env.action_space.__repr__().replace("\n", "")
         observation_space_table = new_env.observation_space.__repr__().replace("\n", "")
     except Exception as e:
-        warnings.warn(f"Failed to make env {env_spec.id}, {e}")
+        warnings.warn(f"Failed to make env {env_spec.id}, {e}", stacklevel=2)
         action_space_table, observation_space_table = None, None
     finally:
         if env is not None:
@@ -591,7 +631,7 @@ def get_env_spec_dict(env_spec: EnvSpec) -> Dict[str, str]:
     return {k: str(v) for k, v in md_dict.items()}
 
 
-def get_dataset_spec_dict(dataset_spec: Dict) -> Dict[str, str]:
+def get_dataset_spec_dict(dataset_spec: dict) -> dict[str, str]:
     """Create dict of the dataset specs, including observation and action space."""
     code_link = dataset_spec.get("code_permalink")
     action_space = dataset_spec.get("action_space")

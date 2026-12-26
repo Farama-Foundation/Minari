@@ -75,16 +75,41 @@ include = ["minari", "minari.*"]
 
 # Linters and Test tools #######################################################
 
+[tool.ruff]
+# Apply `exclude` below to files that pre-commit passes explicitly
+force-exclude = true
+
 [tool.ruff.lint]
-select = ["E", "F", "UP", "I", "D", "B"]
+select = [
+    "E",    # pycodestyle errors
+    "F",    # pyflakes
+    "UP",   # pyupgrade
+    "I",    # isort
+    "D",    # pydocstyle
+    "B",    # bugbear
+    "C4",   # flake8-comprehensions
+    "ISC",  # flake8-implicit-str-concat
+    "NPY",  # numpy-specific rules
+    "PERF", # perflint
+    "PGH",  # pygrep-hooks (blanket ignore / noqa comments)
+    "PIE",  # flake8-pie
+    "RSE",  # flake8-raise
+    "RUF",  # ruff-specific rules
+    "SIM",  # flake8-simplify
+]
 ignore = [
-    "E501",  # Let the formatter handle line length.
-    # Keep existing warning locations and non-strict zip behavior.
-    "B028", "B905",
-    # Keep Minari's existing missing-docstring exemptions.
-    "D100", "D101", "D102", "D103", "D104", "D105", "D107",
-    # Preserve runtime typing annotations during the hook migration.
-    "UP006", "UP007", "UP035", "UP045",
+    "E501",
+    "RUF005",  # `[*a, b]` instead of `a + [b]`, the fix changes behaviour when `a` is a tuple or array
+    "RUF012",  # mutable class attributes, e.g. `metadata = {...}` on environments
+    "RUF022",  # `__all__` is grouped by topic, not sorted
+    "PERF401", # manual list comprehension, style only
+    "SIM102",  # collapsible `if`, style only
+    "SIM105",  # `contextlib.suppress`, style only
+    "SIM108",  # ternary operator, style only
+    "SIM117",  # combine nested `with` statements, style only
+    "SIM118",  # `key in space.keys()` -> `key in space` is wrong for `spaces.Dict`, whose `__contains__` checks samples
+    # Minari's existing missing-docstring exemptions
+    "D100", "D101", "D102", "D103", "D104", "D105", "D107",  # TODO remove
 ]
 
 [tool.ruff.lint.isort]
@@ -95,12 +120,13 @@ lines-after-imports = 2
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-"docs/*" = ["D"]
+"tests/*" = ["NPY002"]
+"docs/*" = ["D", "NPY002"]
 "docs/tutorials/**/*.py" = ["B007"]
-"docs/tutorials/using_datasets/IQL_torchrl.py" = ["E402", "E703", "F401", "I001", "UP031"]
+"docs/tutorials/using_datasets/IQL_torchrl.py" = ["E402", "E703", "F401", "I001", "SIM115", "UP031"]
 
 [tool.ruff.format]
-exclude = ["docs/tutorials/**/*.py"]
+exclude = ["*.md", "docs/tutorials/**/*.py"]
 
 [tool.ty.src]
 include = ["minari", "tests"]
@@ -142,11 +168,14 @@ invalid-method-override = "warn"
 
 [[tool.ty.overrides]]
 include = [
+    "minari/data_collector/episode_buffer.py",
     "tests/common.py",
     "tests/data_collector/callbacks/test_step_data_callback.py",
+    "tests/data_collector/test_appended_episode_statistics.py",
     "tests/dataset/test_minari_storage.py",
     "tests/test_docs_gifs.py",
     "tests/test_serialization.py",
+    "tests/test_text_serialization.py",
     "tests/utils/test_dataset_creation.py",
 ]
 

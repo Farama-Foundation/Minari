@@ -1,5 +1,5 @@
 import os
-from typing import Callable, Dict, Optional, Tuple, Type
+from collections.abc import Callable
 
 from minari.storage.remotes.cloud_storage import CloudStorage
 
@@ -7,25 +7,25 @@ from minari.storage.remotes.cloud_storage import CloudStorage
 DEFAULT_REMOTE = "hf://farama-minari"
 
 
-def get_gcps() -> Type[CloudStorage]:
+def get_gcps() -> type[CloudStorage]:
     from .gcp import GCPStorage
 
     return GCPStorage
 
 
-def get_hfs() -> Type[CloudStorage]:
+def get_hfs() -> type[CloudStorage]:
     from .huggingface import HuggingFaceStorage
 
     return HuggingFaceStorage
 
 
-_registry: Dict[str, Callable[[], Type[CloudStorage]]] = {
+_registry: dict[str, Callable[[], type[CloudStorage]]] = {
     "gcp": get_gcps,
     "hf": get_hfs,
 }
 
 
-def split_remote_path(dataset_id: str) -> Tuple[Optional[str], str]:
+def split_remote_path(dataset_id: str) -> tuple[str | None, str]:
     """Split ``hf://user/namespace/name-v0`` into ``hf://user`` and ``namespace/name-v0``.
 
     The remote is None if ``dataset_id`` is a plain dataset id.
@@ -38,7 +38,7 @@ def split_remote_path(dataset_id: str) -> Tuple[Optional[str], str]:
 
 
 def get_cloud_storage(
-    remote_path: Optional[str] = None, token: Optional[str] = None
+    remote_path: str | None = None, token: str | None = None
 ) -> CloudStorage:
     if remote_path is None:
         remote_path = os.getenv("MINARI_REMOTE", DEFAULT_REMOTE)

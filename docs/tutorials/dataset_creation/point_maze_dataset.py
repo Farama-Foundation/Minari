@@ -155,15 +155,10 @@ class QIteration:
 
     def _check_valid_cell(self, cell):
         # Out of map bounds
-        if cell[0] >= self.maze.map_length:
-            return False
-        elif cell[1] >= self.maze.map_width:
+        if cell[0] >= self.maze.map_length or cell[1] >= self.maze.map_width:
             return False
         # Wall collision
-        elif self.maze.maze_map[cell[0]][cell[1]] == 1:
-            return False
-        else:
-            return True
+        return self.maze.maze_map[cell[0]][cell[1]] != 1
 
 
 # %%
@@ -409,8 +404,8 @@ dataset = collector_env.create_dataset(
 # References
 # ~~~~~~~~~~
 #
-# [1] Fu, Justin, et al. ‘D4RL: Datasets for Deep Data-Driven Reinforcement Learning’.
+# [1] Fu, Justin, et al. 'D4RL: Datasets for Deep Data-Driven Reinforcement Learning'.
 # CoRR, vol. abs/2004.07219, 2020, https://arxiv.org/abs/2004.07219..
 #
-# [2] Lambert, Nathan. ‘Fundamental Iterative Methods of Reinforcement Learnin’.
+# [2] Lambert, Nathan. 'Fundamental Iterative Methods of Reinforcement Learnin'.
 # Towards Data Science, Apr 8, 2020.

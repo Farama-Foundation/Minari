@@ -3,7 +3,7 @@ import pytest
 
 
 pytest.importorskip("torchrl")
-from torchrl.data.datasets.minari_data import MinariExperienceReplay  # noqa: E402
+from torchrl.data.datasets.minari_data import MinariExperienceReplay
 
 
 def test_torch_minari_experience_replay():

@@ -5,8 +5,8 @@ import logging
 import os
 import re
 import warnings
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
-from typing import Callable, Iterable, Iterator, List
 
 import gymnasium as gym
 import numpy as np
@@ -16,6 +16,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import Version
 
 from minari.data_collector.episode_buffer import EpisodeBuffer
+from minari.dataset._env_spec import resolve_env_spec
 from minari.dataset.episode_data import EpisodeData
 from minari.dataset.minari_storage import MinariStorage, PathLike
 
@@ -34,7 +35,7 @@ def parse_dataset_id(dataset_id: str) -> tuple[str | None, str, int]:
     Returns:
         A tuple of namespace, dataset name and version number
     Raises:
-        Error: If the dataset id is not valid dataset regex
+        ValueError: If the dataset id is not valid dataset regex
     """
     match = DATASET_ID_RE.fullmatch(dataset_id)
     if not match:
@@ -42,6 +43,11 @@ def parse_dataset_id(dataset_id: str) -> tuple[str | None, str, int]:
             f"Malformed dataset ID: {dataset_id}. (IDs must be of the form (namespace/)(dataset_name)-v(version). The namespace is optional.)"
         )
     namespace, dataset_name, version = match.group("namespace", "dataset", "version")
+
+    if version is None:
+        raise ValueError(
+            f"Malformed dataset ID: {dataset_id}. (IDs must be of the form (namespace/)(dataset_name)-v(version). The namespace is optional.)"
+        )
 
     version = int(version)
 
@@ -79,7 +85,7 @@ class MinariDatasetSpec:
     total_episodes: int
     total_steps: int
     dataset_id: str
-    combined_datasets: List[str]
+    combined_datasets: list[str]
     observation_space: gym.Space
     action_space: gym.Space
     data_path: str
@@ -178,6 +184,10 @@ class MinariDataset:
     def recover_environment(self, eval_env: bool = False, **kwargs) -> gym.Env:
         """Recover the Gymnasium environment used to create the dataset.
 
+        The environment and any additional wrappers must be registered locally.
+        Recovery passes the saved constructor arguments to the registered
+        environment. Review those arguments before recovering an unfamiliar dataset.
+
         Args:
             eval_env (bool): if True, the returned Gymnasium environment will be that intended to be used for evaluation. If no eval_env was specified when creating the dataset, the returned environment will be the same as the one used for creating the dataset. Default False.
             **kwargs: any other parameter that you want to pass to the `gym.make` function.
@@ -190,33 +200,38 @@ class MinariDataset:
             try:
                 req = Requirement(req_str)
             except InvalidRequirement:
-                warnings.warn(f"Ignoring malformed requirement `{req_str}`")
+                warnings.warn(
+                    f"Ignoring malformed requirement `{req_str}`", stacklevel=2
+                )
                 continue
 
             try:
                 installed_version = Version(importlib.metadata.version(req.name))
             except importlib.metadata.PackageNotFoundError:
                 warnings.warn(
-                    f'Package {req.name} is not installed. Install it with `pip install "{req_str}"`'
+                    f'Package {req.name} is not installed. Install it with `pip install "{req_str}"`',
+                    stacklevel=2,
                 )
             else:
                 if not req.specifier.contains(installed_version):
                     warnings.warn(
                         f"Installed {req.name} version {installed_version} does not meet the requirement {req.specifier}.\n"
-                        f'We recommend to install the required version with `pip install "{req_str}"`'
+                        f'We recommend to install the required version with `pip install "{req_str}"`',
+                        stacklevel=2,
                     )
 
-        if eval_env:
-            if self._eval_env_spec is not None:
-                return gym.make(self._eval_env_spec, **kwargs)
+        spec = self.env_spec
+        if eval_env and self._eval_env_spec is not None:
+            spec = self._eval_env_spec
+        elif eval_env:
             logging.info(
                 f"`eval_env` has been set to True but the dataset {self._dataset_id} doesn't provide an evaluation environment. Instead, the environment used for collecting the data will be returned: {self._env_spec}"
             )
 
-        if self.env_spec is None:
+        if spec is None:
             raise ValueError("Environment cannot be recovered when env_spec is None")
 
-        return gym.make(self.env_spec, **kwargs)
+        return gym.make(resolve_env_spec(spec), **kwargs)
 
     def set_seed(self, seed: int):
         """Set seed for random episode sampling generator."""
@@ -279,7 +294,7 @@ class MinariDataset:
             self.episode_indices, size=n_episodes, replace=False
         )
         episodes = self.storage.get_episodes(indices)
-        return list(map(lambda data: EpisodeData(**data), episodes))
+        return [EpisodeData(**data) for data in episodes]
 
     def iterate_episodes(
         self, episode_indices: Iterable[int] | None = None
@@ -296,7 +311,7 @@ class MinariDataset:
 
         assert episode_indices is not None
         episodes_data = self.storage.get_episodes(episode_indices)
-        return map(lambda data: EpisodeData(**data), episodes_data)
+        return (EpisodeData(**data) for data in episodes_data)
 
     def iterate_episode_metadata(
         self, episode_indices: Iterable[int] | None = None
@@ -318,7 +333,7 @@ class MinariDataset:
         assert episode_indices is not None
         return iter(self.storage.get_episode_metadata(episode_indices))
 
-    def update_dataset_from_buffer(self, buffer: List[EpisodeBuffer]):
+    def update_dataset_from_buffer(self, buffer: list[EpisodeBuffer]):
         """Additional data can be added to the Minari Dataset from a list of episode dictionary buffers.
 
         Args:
@@ -380,7 +395,7 @@ class MinariDataset:
         return self._env_spec
 
     @property
-    def combined_datasets(self) -> List[str]:
+    def combined_datasets(self) -> list[str]:
         """If this Minari dataset is a combination of other subdatasets, return a list with the subdataset names."""
         if self._combined_datasets is None:
             return []

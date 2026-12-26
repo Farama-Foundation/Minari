@@ -11,10 +11,9 @@ import subprocess
 import tempfile
 import venv
 import warnings
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from multiprocessing import Pool
 from multiprocessing.pool import ThreadPool
-from typing import OrderedDict
 
 import generate_env_table
 import generate_gif
@@ -163,14 +162,20 @@ def main(max_new_gifs: int = MAX_NEW_GIFS):
         cached = pool.map(_get_cached_gif, remote_datasets)
     # A GIF that couldn't be checked may be published already, so don't replace it.
     unchecked_gifs = [
-        id for id, status in zip(remote_datasets, cached) if status is None
+        id
+        for id, status in zip(remote_datasets, cached, strict=False)
+        if status is None
     ]
     if len(unchecked_gifs) > MAX_UNCHECKED_GIFS * len(remote_datasets):
         raise RuntimeError(
             f"Could not check the GIF cache for {len(unchecked_gifs)} of "
             f"{len(remote_datasets)} datasets. Retry when {GIF_CACHE_URL} is available."
         )
-    uncached = [id for id, status in zip(remote_datasets, cached) if status is False]
+    uncached = [
+        id
+        for id, status in zip(remote_datasets, cached, strict=False)
+        if status is False
+    ]
     missing_gifs = [
         id for id in uncached if remote_datasets[id].get("env_spec") is not None
     ]
@@ -190,7 +195,9 @@ def main(max_new_gifs: int = MAX_NEW_GIFS):
         )
 
     failed = sorted(
-        id for id, ok in zip(remote_datasets, has_gif) if not ok and id in new_gifs
+        id
+        for id, ok in zip(remote_datasets, has_gif, strict=False)
+        if not ok and id in new_gifs
     )
     print(
         f"{has_gif.count(False)} of {len(has_gif)} datasets have no GIF preview: "
@@ -212,27 +219,43 @@ def _get_cached_gif(dataset_id: str) -> bool | None:
 
     GIFs of another GIF_VERSION don't count, so that they are generated again.
     """
-    try:
-        with requests.Session() as session:
-            session.mount(GIF_CACHE_URL, HTTPAdapter(max_retries=GIF_CACHE_RETRY))
-            response = session.get(f"{GIF_CACHE_URL}/{dataset_id}.gif", timeout=10)
-        if response.status_code == 404:
+    # CI checks out the published previews together to avoid hundreds of HTTP requests.
+    cache_dir = os.environ.get("MINARI_GIF_CACHE_DIR")
+    if cache_dir:
+        root = pathlib.Path(cache_dir)
+        if not root.is_dir():
+            raise RuntimeError(f"Missing GIF cache directory: {root}")
+        try:
+            content = (root / f"{dataset_id}.gif").read_bytes()
+        except FileNotFoundError:
             return False
-        response.raise_for_status()
-    except requests.RequestException as e:
-        warnings.warn(f"Failed to check the cached gif for {dataset_id}: {e}")
-        return None
-    if not response.content.startswith((b"GIF87a", b"GIF89a")):
+    else:
+        try:
+            with requests.Session() as session:
+                session.mount(GIF_CACHE_URL, HTTPAdapter(max_retries=GIF_CACHE_RETRY))
+                response = session.get(f"{GIF_CACHE_URL}/{dataset_id}.gif", timeout=10)
+            if response.status_code == 404:
+                return False
+            response.raise_for_status()
+        except requests.RequestException as e:
+            warnings.warn(
+                f"Failed to check the cached gif for {dataset_id}: {e}", stacklevel=2
+            )
+            return None
+        content = response.content
+
+    if not content.startswith((b"GIF87a", b"GIF89a")):
         warnings.warn(
             f"Ignoring the cached gif for {dataset_id}: "
-            f"content starts with {response.content[:16]!r}"
+            f"content starts with {content[:16]!r}",
+            stacklevel=2,
         )
         return False
-    if generate_gif.GIF_VERSION not in response.content:
+    if generate_gif.GIF_VERSION not in content:
         return False
     gif_path = DATASET_FOLDER / f"{dataset_id}.gif"
     gif_path.parent.mkdir(parents=True, exist_ok=True)
-    gif_path.write_bytes(response.content)
+    gif_path.write_bytes(content)
     return True
 
 
@@ -252,7 +275,7 @@ def _generate_gif(dataset_id: str, python_path: pathlib.Path) -> bool:
             )
         return True
     except Exception as e:
-        warnings.warn(f"Failed to generate gif for {dataset_id}: {e}")
+        warnings.warn(f"Failed to generate gif for {dataset_id}: {e}", stacklevel=2)
         return False
 
 

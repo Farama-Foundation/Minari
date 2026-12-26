@@ -7,7 +7,6 @@ import warnings
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Dict, Optional
 
 from minari.dataset.minari_dataset import gen_dataset_id, parse_dataset_id
 from minari.dataset.minari_storage import METADATA_FILE_NAME, MinariStorage
@@ -36,7 +35,9 @@ def upload_dataset(dataset_id: str, token: str):
     remote_datasets = list_remote_datasets()
     if dataset_id in remote_datasets.keys():
         warnings.warn(
-            f"Upload aborted. {dataset_id} is already in remote.", UserWarning
+            f"Upload aborted. {dataset_id} is already in remote.",
+            UserWarning,
+            stacklevel=2,
         )
         return
 
@@ -84,9 +85,15 @@ def download_dataset(dataset_id: str, force_download: bool = False):
     ) = parse_dataset_id(dataset_id)
     dataset_versionless = gen_dataset_id(namespace, dataset_name)
 
-    all_dataset_versions = list_remote_datasets(
+    remote_datasets = list_remote_datasets(
         remote_path=remote_path, prefix=dataset_versionless
     )
+    # The prefix also matches other datasets, e.g. `maze` matches `maze-dense-v1`
+    all_dataset_versions = {
+        ds_id: ds_metadata
+        for ds_id, ds_metadata in remote_datasets.items()
+        if ds_id.rsplit("-v", 1)[0] == dataset_versionless
+    }
 
     # 1. Check if there are any remote versions of the dataset at all
     if not all_dataset_versions:
@@ -106,7 +113,7 @@ def download_dataset(dataset_id: str, force_download: bool = False):
         if not force_download:
             raise ValueError(message)
         else:
-            warnings.warn(message)
+            warnings.warn(message, stacklevel=2)
 
     # 3. Check that the dataset version exists
     if dataset_id not in all_dataset_versions:
@@ -137,20 +144,23 @@ def download_dataset(dataset_id: str, force_download: bool = False):
         elif compatible_dataset_versions:
             warnings.warn(
                 e_msg
-                + f" {dataset_id} will be FORCE download but you can download the latest compatible version of this dataset: {gen_dataset_id(namespace, dataset_name, max(compatible_dataset_versions))}."
+                + f" {dataset_id} will be FORCE download but you can download the latest compatible version of this dataset: {gen_dataset_id(namespace, dataset_name, max(compatible_dataset_versions))}.",
+                stacklevel=2,
             )
 
     # 5. Warning to recommend downloading the latest compatible version of the dataset
     elif dataset_version < max(compatible_dataset_versions):
         warnings.warn(
-            f"We recommend you install a higher dataset version available and compatible with your local installed Minari version: {dataset_versionless}-v{max(compatible_dataset_versions)}."
+            f"We recommend you install a higher dataset version available and compatible with your local installed Minari version: {dataset_versionless}-v{max(compatible_dataset_versions)}.",
+            stacklevel=2,
         )
 
     file_path = get_dataset_path(dataset_id)
     if os.path.exists(file_path):
         if not force_download:
             warnings.warn(
-                f"Skipping Download. Dataset {dataset_id} found locally at {file_path}, Use force_download=True to download the dataset again.\n"
+                f"Skipping Download. Dataset {dataset_id} found locally at {file_path}, Use force_download=True to download the dataset again.\n",
+                stacklevel=2,
             )
             return
 
@@ -199,11 +209,11 @@ def _set_local_dataset_id(data_path: Path, metadata: dict, dataset_id: str):
 
 
 def list_remote_datasets(
-    remote_path: Optional[str] = None,
-    prefix: Optional[str] = None,
+    remote_path: str | None = None,
+    prefix: str | None = None,
     latest_version: bool = False,
     compatible_minari_version: bool = False,
-) -> Dict[str, Dict[str, str]]:
+) -> dict[str, dict[str, str]]:
     """Get the names and metadata of all the Minari datasets in the remote Farama server.
 
     Args:
@@ -226,7 +236,7 @@ def list_remote_datasets(
 
     remote_datasets = {}
     max_version = defaultdict(dict)
-    for dataset_id, metadata in zip(dataset_ids, remote_metadatas):
+    for dataset_id, metadata in zip(dataset_ids, remote_metadatas, strict=False):
         supported_dataset = metadata.get("minari_version") in supported_dataset_versions
         if compatible_minari_version and not supported_dataset:
             continue
