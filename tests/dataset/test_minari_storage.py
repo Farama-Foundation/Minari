@@ -13,7 +13,7 @@ import minari
 from minari import DataCollector
 from minari.data_collector.callbacks.step_callback import StepData
 from minari.data_collector.episode_buffer import EpisodeBuffer
-from minari.dataset._storages import get_storage_keys
+from minari.dataset._storages import get_minari_storage, get_storage_keys
 from minari.dataset.minari_storage import MinariStorage
 from tests.common import (
     ImageSpace,
@@ -54,6 +54,31 @@ def _generate_episode_buffer(
         buffer = buffer.add_step_data(step_data)
 
     return buffer
+
+
+def test_add_step_rejects_array_before_mutating_buffer():
+    buffer = EpisodeBuffer(
+        observations=[0, 1],
+        actions=[0],
+        rewards=[1.0],
+        terminations=[False],
+        truncations=np.array([False]),
+    )
+    with pytest.raises(TypeError, match="add_step_data requires lists"):
+        buffer.add_step_data(
+            {
+                "observation": 2,
+                "action": 1,
+                "reward": 2.0,
+                "terminated": True,
+                "truncated": False,
+                "info": {},
+            }
+        )
+    assert buffer.observations == [0, 1]
+    assert buffer.actions == [0]
+    assert buffer.rewards == [1.0]
+    assert buffer.terminations == [False]
 
 
 class CloseCountingEnv(gym.Env):
@@ -155,6 +180,7 @@ def test_dict_space_order_survives_storage_reload(tmp_dataset_dir, data_format):
     reloaded = MinariStorage.read(tmp_dataset_dir)
 
     for restored_space in (reloaded.observation_space, reloaded.action_space):
+        assert isinstance(restored_space, spaces.Dict)
         assert list(restored_space.spaces) == ["z", "a"]
         np.testing.assert_array_equal(
             spaces.flatten(restored_space, observation),
@@ -197,6 +223,76 @@ def test_add_episodes(tmp_dataset_dir, data_format, observation_space):
         assert np.all(ep.rewards == storage_ep["rewards"])
         assert np.all(ep.terminations == storage_ep["terminations"])
         assert np.all(ep.truncations == storage_ep["truncations"])
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize(
+    "space,values",
+    [
+        (spaces.Box(-9, 9, (2,), np.float64), np.float32([[0, 0.5], [1, -0.5]])),
+        (spaces.Box(-9, 9, (2,), np.float32), np.float16([[0, np.nan], [1, -0.5]])),
+        (spaces.Box(-9, 9, (2,), np.float64), np.int64([[0, 5], [1, -5]])),
+        (spaces.MultiDiscrete([5, 5]), np.int32([[0, 4], [1, 3]])),
+        (spaces.MultiBinary(2), np.bool_([[True, False], [True, True]])),
+        (spaces.MultiBinary(2), np.int64([[1, 0], [1, 1]])),
+    ],
+)
+def test_values_with_another_dtype_than_the_space(
+    tmp_dataset_dir, data_format, space, values
+):
+    """Values that the dtype of the space can hold are stored, whatever their own dtype."""
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=spaces.Dict({"key": space}),
+        action_space=space,
+        data_format=data_format,
+    )
+    storage.update_episodes(
+        [
+            EpisodeBuffer(
+                observations={"key": list(values)},
+                actions=list(values[:1]),
+                rewards=[1.0],
+                terminations=[True],
+                truncations=[False],
+            )
+        ]
+    )
+
+    (episode,) = storage.get_episodes([0])
+
+    np.testing.assert_array_equal(episode["observations"]["key"], values)
+    np.testing.assert_array_equal(episode["actions"], values[:1])
+    if data_format != "hdf5":  # HDF5 keeps the dtype of the values
+        assert episode["observations"]["key"].dtype == space.dtype
+        assert episode["actions"].dtype == space.dtype
+
+
+@pytest.mark.parametrize("data_format", ["arrow", "parquet"])
+@pytest.mark.parametrize(
+    "dtype,value",
+    [(np.uint8, 0.5), (np.float32, 0.1), (np.float32, 1e300), (np.bool_, 2)],
+)
+def test_values_that_do_not_fit_the_space_dtype_are_rejected(
+    tmp_dataset_dir, data_format, dtype, value
+):
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=spaces.Box(0, 1, (1,), dtype),
+        action_space=spaces.Discrete(2),
+        data_format=data_format,
+    )
+    buffer = EpisodeBuffer(
+        observations=[np.array([0]), np.array([value])],
+        actions=[0],
+        rewards=[1.0],
+        terminations=[True],
+        truncations=[False],
+    )
+
+    with pytest.raises(ValueError):
+        storage.update_episodes([buffer])
+    assert storage.total_episodes == 0
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
@@ -410,6 +506,69 @@ def test_image_jpeg_encoding_round_trip(tmp_dataset_dir, data_format, jpeg_encod
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize(
+    "version, encodings, write_jpeg",
+    [
+        ("0.4.3", [False], False),
+        ("0.5.2", [False], False),
+        ("0.5.2", [True], False),  # JPEG support landed before the version bump.
+        ("0.5.2", [False, True], False),  # A later writer appended an episode.
+        ("0.5.3", [True], True),
+        (None, [True], True),
+    ],
+)
+def test_legacy_image_encoding(tmp_path, data_format, version, encodings, write_jpeg):
+    """Decode each legacy episode and use the release default for new writes."""
+    # Identical grayscale frames yield fixed-width JPEG data in HDF5.
+    # The RGB frames have different compressed lengths.
+    rgb = np.random.default_rng(42).integers(256, size=(3, 32, 32, 3), dtype=np.uint8)
+    rgb[0] = 0
+    frames = {"rgb": rgb, "gray": np.full((3, 32, 32), 128, dtype=np.uint8)}
+    observation_space = spaces.Dict(
+        {k: spaces.Box(0, 255, v.shape[1:], np.uint8) for k, v in frames.items()}
+    )
+    action_space = spaces.Discrete(2)
+    episode = EpisodeBuffer(
+        observations=frames,
+        actions=[0, 1],
+        rewards=[0.0, 0.0],
+        terminations=[False, True],
+        truncations=[False, False],
+        infos={},
+    )
+    MinariStorage.new(
+        tmp_path, observation_space, action_space, data_format=data_format
+    )
+    reference = {False: frames}
+    for index, encoded in enumerate(encodings):
+        writer = get_minari_storage(data_format)(
+            tmp_path, observation_space, action_space, jpeg_encoding=encoded
+        )
+        writer.update_episodes([episode])
+        if encoded:
+            # Compare to an explicit JPEG decode, since compression is lossy.
+            reference[True] = next(iter(writer.get_episodes([index])))["observations"]
+
+    path = tmp_path / "metadata.json"
+    metadata = json.loads(path.read_text())
+    del metadata["jpeg_encoding"]
+    if version is not None:
+        metadata["minari_version"] = version
+    path.write_text(json.dumps(metadata))
+
+    storage = MinariStorage.read(tmp_path)
+    assert storage.jpeg_encoding is write_jpeg
+    storage.update_episodes([episode])
+    reopened = MinariStorage.read(tmp_path)
+    episodes = reopened.get_episodes(range(reopened.total_episodes))
+    for actual, encoded in zip(episodes, encodings + [write_jpeg], strict=True):
+        for key in frames:
+            pixels = actual["observations"][key]
+            assert pixels.shape == frames[key].shape
+            np.testing.assert_array_equal(pixels, reference[encoded][key])
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
 @pytest.mark.parametrize("channels", [1, 2, 4])
 def test_non_rgb_images_stored_raw(tmp_dataset_dir, data_format, channels):
     # JPEG cannot hold these channel counts, so they are stored as raw arrays.
@@ -425,7 +584,9 @@ def test_non_rgb_images_stored_raw(tmp_dataset_dir, data_format, channels):
     storage.update_episodes(episodes)
 
     storage_ep = next(iter(storage.get_episodes([0])))
-    assert np.array_equal(storage_ep["observations"], episodes[0].observations)
+    assert np.array_equal(
+        storage_ep["observations"], np.asarray(episodes[0].observations)
+    )
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
@@ -712,6 +873,34 @@ def test_scalar_and_1d_ndarray_infos_round_trip_and_copy(tmp_path, data_format):
     target.update_from_storage(source)
     copied_ep = next(iter(target.get_episodes([0])))
     np.testing.assert_equal(copied_ep["infos"], expected_infos)
+
+
+def test_arrow_decode_sliced_fixed_size_list():
+    import pyarrow as pa
+
+    from minari.dataset._storages.arrow_storage import _decode_space
+
+    space = spaces.Box(0, 20, shape=(2, 2), dtype=np.float32)
+    source = np.arange(16, dtype=np.float32)
+    values = pa.FixedSizeListArray.from_arrays(source, 4)
+
+    decoded = _decode_space(space, values[1:-1])
+
+    assert isinstance(decoded, np.ndarray)
+    np.testing.assert_array_equal(decoded, source[4:12].reshape(2, 2, 2), strict=True)
+    np.copyto(decoded, 0)
+    assert values[1].as_py() == [4, 5, 6, 7]
+
+
+@pytest.mark.parametrize("rows", [[], [[1, 2], None, [3, 4]]])
+def test_arrow_decode_rejects_empty_or_missing_rows(rows):
+    import pyarrow as pa
+
+    from minari.dataset._storages.arrow_storage import _decode_space
+
+    values = pa.array(rows, type=pa.list_(pa.float32(), 2))
+    with pytest.raises(ValueError):
+        _decode_space(spaces.Box(0, 5, shape=(2,)), values)
 
 
 def test_arrow_decode_info_empty_shape_metadata():

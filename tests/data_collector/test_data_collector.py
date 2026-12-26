@@ -1,3 +1,4 @@
+import os
 import warnings
 
 import gymnasium as gym
@@ -298,3 +299,14 @@ def test_create_dataset_from_buffers_warns_on_env_that_cannot_be_recreated():
         dataset.recover_environment()
     env.close()
     minari.delete_dataset(dataset_id)
+
+
+def test_close_twice():
+    """Closing a closed environment has no effect, as in `gymnasium.Env.close`."""
+    env = DataCollector(gym.make("CartPole-v1"))
+    env.reset(seed=0)
+    tmp_dir = env._tmp_dir.name
+
+    env.close()
+    assert not os.path.exists(tmp_dir)
+    env.close()
