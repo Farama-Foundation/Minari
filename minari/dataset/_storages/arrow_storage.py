@@ -174,15 +174,14 @@ class ArrowStorage(MinariStorage):
                 stored = self._read_episode(episode_id)
                 if ("infos" in stored.column_names) != ("infos" in episode_batch):
                     raise ValueError(
-                        f"Cannot append to episode {episode_id}: infos must be in both "
-                        "the stored episode and the new data, or in neither."
+                        "Can't append infos: the keys don't match the episode."
                     )
                 episode_steps += len(stored) - 1
                 for name, values in episode_batch.items():
                     stored_values = stored[name]
                     if name not in ("observations", "infos"):
                         stored_values = stored_values[:-1]
-                    episode_batch[name] = _concat_arrays(stored_values, values)
+                    episode_batch[name] = _concat_arrays(name, stored_values, values)
 
             episode_batch["episode_id"] = np.full(
                 episode_steps + pad, episode_id, dtype=np.int32
@@ -230,8 +229,20 @@ class ParquetStorage(ArrowStorage):
         super().__init__(data_path, observation_space, action_space, jpeg_encoding)
 
 
-def _concat_arrays(first: pa.Array, second: Any) -> pa.Array:
+def _check_keys(name: str, first: pa.DataType, second: pa.DataType):
+    # Arrow would fill the values of a missing key with nulls.
+    if pa.types.is_struct(first) or pa.types.is_struct(second):
+        first_fields = {f.name: f.type for f in first} if first.num_fields else {}
+        second_fields = {f.name: f.type for f in second} if second.num_fields else {}
+        if first_fields.keys() != second_fields.keys():
+            raise ValueError(f"Can't append {name}: the keys don't match the episode.")
+        for key in first_fields:
+            _check_keys(f"{name}/{key}", first_fields[key], second_fields[key])
+
+
+def _concat_arrays(name: str, first: pa.Array, second: Any) -> pa.Array:
     second = pa.array(second) if isinstance(second, np.ndarray) else second
+    _check_keys(name, first.type, second.type)
     # The types can differ, for example float32 and float64 rewards.
     table = pa.concat_tables(
         [pa.table({"values": first}), pa.table({"values": second})],

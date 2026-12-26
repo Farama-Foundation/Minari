@@ -1167,7 +1167,7 @@ def test_update_episodes_append_rejects_infos_mismatch(
         )
 
     storage.update_episodes([make_buffer(4, 3, stored_has_infos)])
-    with pytest.raises(ValueError, match="infos must be in both"):
+    with pytest.raises(ValueError, match="the keys don't match"):
         storage.update_episodes([make_buffer(2, 2, not stored_has_infos, id=0)])
 
     assert storage.total_steps == 3
@@ -1194,3 +1194,65 @@ def test_update_episodes_append_with_empty_infos(tmp_path, data_format):
             ]
         )
     assert len(next(iter(storage.get_episodes([0])))["rewards"]) == 6
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize(
+    "num_obs, infos",
+    [
+        pytest.param(2, {"a": np.zeros(2), "n": {"b": np.zeros(2)}}, id="extra_obs"),
+        pytest.param(1, {"a": np.zeros(2), "n": {"b": np.zeros(1)}}, id="info_length"),
+        pytest.param(
+            1, {"a": np.zeros(1), "n": {"b": np.zeros(2)}}, id="nested_length"
+        ),
+        pytest.param(1, {"c": np.zeros(1), "n": {"b": np.zeros(1)}}, id="other_key"),
+        pytest.param(1, {"a": np.zeros(1), "n": {"c": np.zeros(1)}}, id="nested_key"),
+        pytest.param(1, {"n": {"b": np.zeros(1)}}, id="missing_key"),
+        pytest.param(1, {"a": np.zeros(1), "n": np.zeros(1)}, id="not_nested"),
+        pytest.param(1, {"a": np.zeros((1, 2)), "n": {"b": np.zeros(1)}}, id="shape"),
+        pytest.param(1, {"a": ["text"], "n": {"b": np.zeros(1)}}, id="text"),
+    ],
+)
+def test_rejected_append_leaves_the_episode_unchanged(
+    tmp_path, data_format, num_obs, infos
+):
+    """An append that doesn't fit raises before anything is written."""
+    box = spaces.Box(-10, 10, (1,), np.float32)
+    path = tmp_path / "dataset"
+    storage = MinariStorage.new(path, box, box, data_format=data_format)
+    stored = EpisodeBuffer(
+        observations=np.array([[1], [2], [3]], dtype=np.float32),
+        actions=np.array([[4], [5]], dtype=np.float32),
+        rewards=np.array([6.0, 7.0]),
+        terminations=np.array([False, True]),
+        truncations=np.array([True, False]),
+        infos={"a": np.array([8.0, 9.0, 10.0]), "n": {"b": np.array([1.0, 2.0, 3.0])}},
+    )
+    storage.update_episodes([stored])
+
+    with pytest.raises((ValueError, TypeError)):
+        storage.update_episodes(
+            [
+                EpisodeBuffer(
+                    id=0,
+                    observations=np.zeros((num_obs, 1), dtype=np.float32),
+                    actions=np.zeros((1, 1), dtype=np.float32),
+                    rewards=np.zeros(1),
+                    terminations=np.zeros(1, dtype=np.bool_),
+                    truncations=np.zeros(1, dtype=np.bool_),
+                    infos=infos,
+                )
+            ]
+        )
+
+    storage = MinariStorage.read(path)
+    assert storage.total_steps == 2
+    assert storage.total_episodes == 1
+    assert next(iter(storage.get_episode_metadata([0])))["total_steps"] == 2
+    episode = next(iter(storage.get_episodes([0])))
+    for key in ("observations", "actions", "rewards", "terminations", "truncations"):
+        np.testing.assert_array_equal(episode[key], getattr(stored, key))
+    assert episode["infos"].keys() == {"a", "n"}
+    assert episode["infos"]["n"].keys() == {"b"}
+    np.testing.assert_array_equal(episode["infos"]["a"], [8.0, 9.0, 10.0])
+    np.testing.assert_array_equal(episode["infos"]["n"]["b"], [1.0, 2.0, 3.0])

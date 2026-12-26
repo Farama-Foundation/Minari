@@ -4,7 +4,7 @@ import io
 import pathlib
 from collections import OrderedDict
 from itertools import zip_longest
-from typing import Dict, Iterable, List, Optional, Tuple, Union
+from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
 import gymnasium as gym
 import numpy as np
@@ -173,30 +173,6 @@ class HDF5Storage(MinariStorage):
                 assert (
                     episode_id <= total_episodes
                 ), "Invalid episode id; ids must be sequential."
-                if episode_id < total_episodes:
-                    # Empty infos are stored as an empty group.
-                    stored_infos = file[f"episode_{episode_id}"].get("infos", {})
-                    if (len(stored_infos) > 0) != bool(eps_buff.infos):
-                        raise ValueError(
-                            f"Cannot append to episode {episode_id}: infos must be in "
-                            "both the stored episode and the new data, or in neither."
-                        )
-                episode_group = _get_from_h5py(file, f"episode_{episode_id}")
-                episode_group.attrs["id"] = episode_id
-                if eps_buff.seed is not None:
-                    assert "seed" not in episode_group.attrs.keys()
-                    episode_group.attrs["seed"] = eps_buff.seed
-                if eps_buff.options is not None:
-                    assert "options" not in episode_group.attrs.keys()
-                    flatten_option = flatten_dict(eps_buff.options, "options")
-                    episode_group.attrs.update(flatten_option)
-
-                episode_steps = len(eps_buff.rewards)
-                episode_group.attrs["total_steps"] = (
-                    int(episode_group.attrs.get("total_steps", 0)) + episode_steps
-                )
-                additional_steps += episode_steps
-
                 dict_buffer = {
                     "observations": eps_buff.observations,
                     "actions": eps_buff.actions,
@@ -211,6 +187,34 @@ class HDF5Storage(MinariStorage):
                         "observations": self.observation_space,
                         "actions": self._action_space,
                     }
+                episode_group = _get_from_h5py(file, f"episode_{episode_id}")
+                if episode_id < total_episodes:
+                    # Check everything first, so a rejected append changes nothing.
+                    num_steps = len(eps_buff.rewards)
+                    for key, value in dict_buffer.items():
+                        stored = episode_group.get(key)
+                        if key == "infos" and not value and not len(stored or ()):
+                            continue  # Empty infos can be missing or an empty group.
+                        space = spaces_map.get(key) if spaces_map else None
+                        _check_append(key, value, stored, num_steps, space)
+                    if eps_buff.seed is not None:
+                        assert "seed" not in episode_group.attrs.keys()
+                    if eps_buff.options is not None:
+                        assert "options" not in episode_group.attrs.keys()
+
+                episode_group.attrs["id"] = episode_id
+                if eps_buff.seed is not None:
+                    episode_group.attrs["seed"] = eps_buff.seed
+                if eps_buff.options is not None:
+                    flatten_option = flatten_dict(eps_buff.options, "options")
+                    episode_group.attrs.update(flatten_option)
+
+                episode_steps = len(eps_buff.rewards)
+                episode_group.attrs["total_steps"] = (
+                    int(episode_group.attrs.get("total_steps", 0)) + episode_steps
+                )
+                additional_steps += episode_steps
+
                 _add_episode_to_group(dict_buffer, episode_group, spaces=spaces_map)
 
             total_episodes = len(file.keys())
@@ -233,6 +237,55 @@ def _get_from_h5py(group: h5py.Group, name: str) -> h5py.Group:
         subgroup = group.create_group(name)
 
     return subgroup
+
+
+def _check_append(name: str, data: Any, stored: Any, num_steps: int, space: Any = None):
+    """Raise a ValueError if `data` can't be appended to `stored`.
+
+    `space` is only needed for values that can be stored as JPEG images.
+    """
+    subspaces: Dict[str, gym.Space] = {}
+    if isinstance(space, gym.spaces.Dict):
+        subspaces = dict(space.spaces)
+    elif isinstance(space, gym.spaces.Tuple):
+        subspaces = {f"_index_{i}": sub for i, sub in enumerate(space.spaces)}
+
+    if isinstance(data, tuple):
+        data = {f"_index_{i}": value for i, value in enumerate(data)}
+    elif isinstance(data, list) and data and isinstance(data[0], OrderedDict):
+        data = {key: [entry[key] for entry in data] for key in data[0]}
+
+    if isinstance(data, dict) or isinstance(stored, h5py.Group):
+        if isinstance(data, dict):
+            # None values are not stored.
+            data = {key: value for key, value in data.items() if value is not None}
+        if (
+            not isinstance(data, dict)
+            or not isinstance(stored, h5py.Group)
+            or data.keys() != stored.keys()
+        ):
+            raise ValueError(f"Can't append {name}: the keys don't match the episode.")
+        for key, value in data.items():
+            _check_append(
+                f"{name}/{key}", value, stored[key], num_steps, subspaces.get(key)
+            )
+        return
+
+    values = np.asarray(data)
+    if values.ndim == 0 or len(values) != num_steps:
+        raise ValueError(f"Can't append {name}: expected one value per step.")
+    if space is not None and is_image_space(space):
+        # The stored frames are encoded, so compare with the space instead.
+        same_type = values.dtype == space.dtype
+        step_shape = space.shape
+    else:
+        stored_text = h5py.check_string_dtype(stored.dtype) is not None
+        same_type = stored_text == (values.dtype.kind in "OSU")
+        step_shape = stored.shape[1:]
+    if not same_type or values.shape[1:] != step_shape:
+        raise ValueError(
+            f"Can't append {name}: the shape or type doesn't match the episode."
+        )
 
 
 def _add_episode_to_group(
