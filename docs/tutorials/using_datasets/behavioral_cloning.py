@@ -20,7 +20,6 @@ import gymnasium as gym
 import numpy as np
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 from gymnasium import spaces
 from rl_zoo3.train import train
 from stable_baselines3 import PPO
@@ -58,7 +57,7 @@ agent = PPO.load(path)
 
 total_episodes = 1_000
 for i in tqdm(range(total_episodes)):
-    obs, _ = env.reset(seed=42)
+    obs, _ = env.reset(seed=i)
     while True:
         action, _ = agent.predict(obs)
         obs, rew, terminated, truncated, info = env.step(action)
@@ -101,7 +100,8 @@ class PolicyNetwork(nn.Module):
 # In this scenario, the output dimension will be two, as previously mentioned. As for the input dimension, it will be four, corresponding to the observation space of ``CartPole-v1``.
 # Our next step is to load the dataset and set up the training loop. The ``MinariDataset`` is compatible with the PyTorch Dataset API, allowing us to load it directly using `PyTorch DataLoader <https://pytorch.org/docs/stable/data.html>`_.
 # However, since each episode can have a varying length, we need to pad them.
-# To achieve this, we can utilize the `collate_fn <https://pytorch.org/docs/stable/data.html#working-with-collate-fn>`_ feature of PyTorch DataLoader. Let's create the ``collate_fn`` function:
+# To achieve this, we can utilize the `collate_fn <https://pytorch.org/docs/stable/data.html#working-with-collate-fn>`_ feature of PyTorch DataLoader. Let's create the ``collate_fn`` function.
+# Besides the padded data, ``collate_fn`` also returns a boolean ``mask`` that is ``True`` for the real steps of each episode and ``False`` for the padding, so the padded steps are not used for training:
 
 
 def collate_fn(batch):
@@ -126,6 +126,10 @@ def collate_fn(batch):
         "truncations": torch.nn.utils.rnn.pad_sequence(
             [torch.as_tensor(x.truncations) for x in batch],
             batch_first=True
+        ),
+        "mask": torch.nn.utils.rnn.pad_sequence(
+            [torch.ones(len(x.actions), dtype=torch.bool) for x in batch],
+            batch_first=True
         )
     }
 
@@ -149,15 +153,17 @@ loss_fn = nn.CrossEntropyLoss()
 
 # %%
 # We use the cross-entropy loss like a classic classification task, as the action space is discrete.
+# ``nn.CrossEntropyLoss`` expects the class dimension right after the batch dimension, so we use the mask to select the real steps
+# and flatten the predictions to shape ``(num_steps, num_actions)`` and the expert actions to shape ``(num_steps,)``.
 # We then train the policy to predict the actions:
 
 num_epochs = 32
 
 for epoch in range(num_epochs):
     for batch in dataloader:
+        mask = batch["mask"]
         a_pred = policy_net(batch['observations'][:, :-1])
-        a_hat = F.one_hot(batch["actions"].type(torch.int64))
-        loss = loss_fn(a_pred, a_hat.type(torch.float32))
+        loss = loss_fn(a_pred[mask], batch["actions"][mask].type(torch.int64))
 
         optimizer.zero_grad()
         loss.backward()

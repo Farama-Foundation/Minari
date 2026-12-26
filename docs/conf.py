@@ -84,7 +84,7 @@ html_favicon = "_static/img/favicon.svg"
 html_theme_options = {
     "light_logo": "img/Minari.svg",
     "dark_logo": "img/Minari_White.svg",
-    "image": "img/robotics-github.png",
+    "image": "img/minari-text.png",
     "description": "Minari is a Python library for conducting research in offline reinforcement learning.",
     "gtag": "G-R5TRTT6R78",
     "versioning": True,

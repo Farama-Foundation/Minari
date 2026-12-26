@@ -1,9 +1,8 @@
 [![Python](https://img.shields.io/pypi/pyversions/minari.svg)](https://pypi.org/project/minari/)
-[![build](https://github.com/Farama-Foundation/Minari/actions/workflows/build.yml/badge.svg)](https://github.com/Farama-Foundation/Minari/actions)
+[![PyPI version](https://img.shields.io/pypi/v/minari.svg)](https://pypi.org/project/minari/)
+[![Tests](https://img.shields.io/github/actions/workflow/status/Farama-Foundation/Minari/build.yml?branch=main&label=tests)](https://github.com/Farama-Foundation/Minari/actions/workflows/build.yml)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit&logoColor=white)](https://pre-commit.com/)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
-[![release](https://img.shields.io/github/v/release/Farama-Foundation/Minari)](https://github.com/Farama-Foundation/Minari/releases)
-
 
 <p align="center">
   <a href="https://minari.farama.org/">
@@ -17,7 +16,7 @@
 
 Minari is a Python library for offline reinforcement learning. Use it to download datasets, sample recorded episodes, or collect new trajectories from [Gymnasium](https://gymnasium.farama.org/) environments.
 
-[Documentation](https://minari.farama.org/) · [PyPI](https://pypi.org/project/minari/) · [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/Farama-Foundation/Minari/issues) · [Farama Discord](https://discord.gg/PfR7a79FpQ)
+[Documentation](https://minari.farama.org/) · [PyPI](https://pypi.org/project/minari/) · [Releases](https://github.com/Farama-Foundation/Minari/releases) · [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/Farama-Foundation/Minari/issues) · [Farama Discord](https://discord.gg/PfR7a79FpQ)
 
 ## Installation
 To install Minari from [PyPI](https://pypi.org/project/minari/):
