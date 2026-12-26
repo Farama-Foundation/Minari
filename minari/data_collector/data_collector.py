@@ -236,7 +236,19 @@ class DataCollector(gym.Wrapper):
 
         Args:
             dataset (MinariDataset): Dataset to add the data
+
+        Raises:
+            ValueError: If the dataset's observation or action space differs from the collector's recorded space.
         """
+        if dataset.observation_space != self._storage.observation_space:
+            raise ValueError(
+                "The collector and dataset must have the same observation space."
+            )
+        if dataset.action_space != self._storage.action_space:
+            raise ValueError(
+                "The collector and dataset must have the same action space."
+            )
+
         self._flush_to_storage()
 
         first_id = dataset.storage.total_episodes
@@ -298,21 +310,25 @@ class DataCollector(gym.Wrapper):
             create_namespace(namespace)
 
         dataset_path = _generate_dataset_path(dataset_id)
-        metadata: Dict[str, Any] = _generate_dataset_metadata(
-            dataset_id,
-            copy.deepcopy(self.env.spec),
-            eval_env,
-            algorithm_name,
-            author,
-            author_email,
-            code_permalink,
-            ref_min_score,
-            ref_max_score,
-            expert_policy,
-            num_episodes_average_score,
-            description,
-            requirements,
-        )
+        try:
+            metadata: Dict[str, Any] = _generate_dataset_metadata(
+                dataset_id,
+                copy.deepcopy(self.env.spec),
+                eval_env,
+                algorithm_name,
+                author,
+                author_email,
+                code_permalink,
+                ref_min_score,
+                ref_max_score,
+                expert_policy,
+                num_episodes_average_score,
+                description,
+                requirements,
+            )
+        except BaseException:
+            shutil.rmtree(os.path.dirname(dataset_path), ignore_errors=True)
+            raise
 
         self._save_to_disk(dataset_path, metadata)
         return MinariDataset(dataset_path)

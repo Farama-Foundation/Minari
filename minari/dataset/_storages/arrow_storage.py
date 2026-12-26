@@ -48,6 +48,19 @@ class ArrowStorage(MinariStorage):
     ) -> MinariStorage:
         return cls(data_path, observation_space, action_space, jpeg_encoding)
 
+    def _write_episode_metadata(self, episode_id: str, new_metadata: Dict) -> None:
+        """Merge one episode's metadata without scanning the entire dataset."""
+        metadata_path = self.data_path.joinpath(episode_id, "metadata.json")
+
+        metadata = {}
+        if metadata_path.exists():
+            with open(metadata_path) as file:
+                metadata = json.load(file)
+        metadata.update(new_metadata)
+        encoded_metadata = json.dumps(metadata, cls=NumpyEncoder)
+        with open(metadata_path, "w") as file:
+            file.write(encoded_metadata)
+
     def update_episode_metadata(
         self, metadatas: Iterable[Dict], episode_indices: Optional[Iterable] = None
     ):
@@ -62,16 +75,7 @@ class ArrowStorage(MinariStorage):
                 raise ValueError("Metadatas and episode_indices have different lengths")
 
             assert isinstance(new_metadata, dict)
-            metadata_path = self.data_path.joinpath(str(episode_id), "metadata.json")
-
-            metadata = {}
-            if metadata_path.exists():
-                with open(metadata_path) as file:
-                    metadata = json.load(file)
-            metadata.update(new_metadata)
-            encoded_metadata = json.dumps(metadata, cls=NumpyEncoder)
-            with open(metadata_path, "w") as file:
-                file.write(encoded_metadata)
+            self._write_episode_metadata(str(episode_id), new_metadata)
 
         self.update_metadata({"dataset_size": self.get_size()})
 
@@ -212,7 +216,7 @@ class ArrowStorage(MinariStorage):
                     preserve_order=True,
                 )
 
-                self.update_episode_metadata([episode_metadata], [episode_id])
+                self._write_episode_metadata(str(episode_id), episode_metadata)
                 total_steps += len(rewards)
                 total_episodes = max(total_episodes, episode_id + 1)
         finally:

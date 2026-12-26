@@ -84,9 +84,15 @@ def download_dataset(dataset_id: str, force_download: bool = False):
     ) = parse_dataset_id(dataset_id)
     dataset_versionless = gen_dataset_id(namespace, dataset_name)
 
-    all_dataset_versions = list_remote_datasets(
+    remote_datasets = list_remote_datasets(
         remote_path=remote_path, prefix=dataset_versionless
     )
+    # The prefix also matches other datasets, e.g. `maze` matches `maze-dense-v1`
+    all_dataset_versions = {
+        ds_id: ds_metadata
+        for ds_id, ds_metadata in remote_datasets.items()
+        if ds_id.rsplit("-v", 1)[0] == dataset_versionless
+    }
 
     # 1. Check if there are any remote versions of the dataset at all
     if not all_dataset_versions:

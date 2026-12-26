@@ -14,6 +14,7 @@ from minari import DataCollector
 from minari.data_collector.callbacks.step_callback import StepData
 from minari.data_collector.episode_buffer import EpisodeBuffer
 from minari.dataset._storages import get_minari_storage, get_storage_keys
+from minari.dataset.episode_data import EpisodeData
 from minari.dataset.minari_storage import MinariStorage
 from tests.common import (
     ImageSpace,
@@ -616,6 +617,49 @@ def test_apply(tmp_dataset_dir, data_format):
         assert np.array(episodes[i].actions).sum() == result
 
 
+@pytest.mark.parametrize("data_format", ["arrow", "parquet"])
+def test_batch_write_scans_dataset_size_once(tmp_dataset_dir, data_format, monkeypatch):
+    """Writing more episodes should not rescan the growing dataset for each one."""
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=spaces.Discrete(3),
+        action_space=spaces.Discrete(2),
+        data_format=data_format,
+    )
+    scans = 0
+
+    def track_size():
+        nonlocal scans
+        scans += 1
+        return float(scans)
+
+    monkeypatch.setattr(storage, "get_size", track_size)
+    episode = EpisodeBuffer(
+        observations=[0, 1, 2],
+        actions=[0, 1],
+        rewards=[1.0, 2.0],
+        terminations=[False, True],
+        truncations=[False, False],
+    )
+    storage.update_episodes(replace(episode, seed=i) for i in range(4))
+
+    assert scans == 1
+    assert storage.metadata["dataset_size"] == 1.0
+    assert storage.total_episodes == 4
+    assert storage.total_steps == 8
+    assert list(storage.get_episode_metadata(range(4))) == [
+        {"id": i, "seed": i, "total_steps": 2} for i in range(4)
+    ]
+
+    # A standalone metadata update still needs to refresh the size and merge keys.
+    storage.update_episode_metadata([{"score": 3.0}], episode_indices=[1])
+    assert scans == 2
+    assert storage.metadata["dataset_size"] == 2.0
+    assert list(storage.get_episode_metadata([1])) == [
+        {"id": 1, "seed": 1, "total_steps": 2, "score": 3.0}
+    ]
+
+
 @pytest.mark.parametrize("data_format", get_storage_keys())
 def test_episode_metadata(tmp_dataset_dir, data_format):
     action_space = spaces.Box(-1, 1, shape=(10,))
@@ -873,6 +917,35 @@ def test_scalar_and_1d_ndarray_infos_round_trip_and_copy(tmp_path, data_format):
     target.update_from_storage(source)
     copied_ep = next(iter(target.get_episodes([0])))
     np.testing.assert_equal(copied_ep["infos"], expected_infos)
+
+
+@pytest.mark.parametrize("source_format", get_storage_keys())
+@pytest.mark.parametrize("target_format", get_storage_keys())
+def test_episode_without_infos(tmp_path, source_format, target_format):
+    """Episodes stored without infos are read, printed and copied with empty infos."""
+    observation_space = spaces.Box(-1, 1, shape=(2,), dtype=np.float32)
+    action_space = spaces.Discrete(2)
+    source, target = (
+        MinariStorage.new(
+            tmp_path / name, observation_space, action_space, data_format=data_format
+        )
+        for name, data_format in (("source", source_format), ("target", target_format))
+    )
+    buffer = EpisodeBuffer(
+        observations=np.zeros((3, 2), dtype=np.float32),
+        actions=np.array([0, 1]),
+        rewards=np.array([1.0, 2.0]),
+        terminations=np.array([False, True]),
+        truncations=np.array([False, False]),
+    )
+    assert buffer.infos is None
+    source.update_episodes([buffer])
+    target.update_from_storage(source)
+
+    for storage in (source, target):
+        episode = next(iter(storage.get_episodes([0])))
+        assert episode["infos"] == {}
+        assert "infos=dict with the following keys: []" in repr(EpisodeData(**episode))
 
 
 def test_arrow_decode_sliced_fixed_size_list():
