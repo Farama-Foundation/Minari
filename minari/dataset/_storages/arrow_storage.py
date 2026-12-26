@@ -69,8 +69,9 @@ class ArrowStorage(MinariStorage):
                 with open(metadata_path) as file:
                     metadata = json.load(file)
             metadata.update(new_metadata)
+            encoded_metadata = json.dumps(metadata, cls=NumpyEncoder)
             with open(metadata_path, "w") as file:
-                json.dump(metadata, file, cls=NumpyEncoder)
+                file.write(encoded_metadata)
 
         self.update_metadata({"dataset_size": self.get_size()})
 
@@ -128,92 +129,101 @@ class ArrowStorage(MinariStorage):
     def update_episodes(self, episodes: Iterable[EpisodeBuffer]):
         total_steps = self.total_steps
         total_episodes = self.total_episodes
-        for episode_data in episodes:
-            episode_id = (
-                episode_data.id if episode_data.id is not None else total_episodes
-            )
-            appending = self.data_path.joinpath(
-                str(episode_id), "metadata.json"
-            ).exists()
-            total_episodes = max(total_episodes, episode_id + 1)
-            observations = _encode_space(
-                self.observation_space,
-                episode_data.observations,
-                jpeg_encoding=self._jpeg_encoding,
-            )
-            rewards = np.asarray(episode_data.rewards).reshape(-1)
-            terminations = np.asarray(episode_data.terminations).reshape(-1)
-            truncations = np.asarray(episode_data.truncations).reshape(-1)
-            # A stored episode already has its extra observation, so its padding row
-            # moves to the end of the appended steps.
-            pad = 1 if appending else len(observations) - len(rewards)
-            if appending and len(observations) != len(rewards):
-                raise ValueError(
-                    f"Appending to episode {episode_id} needs one observation per step, "
-                    f"got {len(observations)} observations for {len(rewards)} steps."
+        try:
+            for episode_data in episodes:
+                episode_id = (
+                    episode_data.id if episode_data.id is not None else total_episodes
                 )
-            actions = _encode_space(
-                self._action_space,
-                episode_data.actions,
-                pad=pad,
-                jpeg_encoding=self._jpeg_encoding,
-            )
-
-            episode_batch = {
-                "observations": observations,
-                "actions": actions,
-                "rewards": np.pad(rewards, ((0, pad))),
-                "terminations": np.pad(terminations, ((0, pad))),
-                "truncations": np.pad(truncations, ((0, pad))),
-            }
-            if episode_data.infos:
-                episode_batch["infos"] = _encode_info(episode_data.infos)
-
-            episode_steps = len(rewards)
-            if appending:
-                stored = self._read_episode(episode_id)
-                if ("infos" in stored.column_names) != ("infos" in episode_batch):
+                metadata_path = self.data_path / str(episode_id) / "metadata.json"
+                appending = episode_id < total_episodes and metadata_path.exists()
+                observations = _encode_space(
+                    self.observation_space,
+                    episode_data.observations,
+                    jpeg_encoding=self._jpeg_encoding,
+                )
+                rewards = np.asarray(episode_data.rewards).reshape(-1)
+                terminations = np.asarray(episode_data.terminations).reshape(-1)
+                truncations = np.asarray(episode_data.truncations).reshape(-1)
+                # A stored episode already has its extra observation, so its padding row
+                # moves to the end of the appended steps.
+                pad = 1 if appending else len(observations) - len(rewards)
+                if appending and len(observations) != len(rewards):
                     raise ValueError(
-                        "Can't append infos: the keys don't match the episode."
+                        f"Appending to episode {episode_id} needs one observation per step, "
+                        f"got {len(observations)} observations for {len(rewards)} steps."
                     )
-                episode_steps += len(stored) - 1
-                for name, values in episode_batch.items():
-                    stored_values = stored[name]
-                    if name not in ("observations", "infos"):
-                        stored_values = stored_values[:-1]
-                    episode_batch[name] = _concat_arrays(name, stored_values, values)
+                actions = _encode_space(
+                    self._action_space,
+                    episode_data.actions,
+                    pad=pad,
+                    jpeg_encoding=self._jpeg_encoding,
+                )
 
-            episode_batch["episode_id"] = np.full(
-                episode_steps + pad, episode_id, dtype=np.int32
+                episode_batch = {
+                    "observations": observations,
+                    "actions": actions,
+                    "rewards": np.pad(rewards, ((0, pad))),
+                    "terminations": np.pad(terminations, ((0, pad))),
+                    "truncations": np.pad(truncations, ((0, pad))),
+                }
+                if episode_data.infos:
+                    episode_batch["infos"] = _encode_info(episode_data.infos)
+
+                episode_steps = len(rewards)
+                if appending:
+                    stored = self._read_episode(episode_id)
+                    if ("infos" in stored.column_names) != ("infos" in episode_batch):
+                        raise ValueError(
+                            "Can't append infos: the keys don't match the episode."
+                        )
+                    episode_steps += len(stored) - 1
+                    for name, values in episode_batch.items():
+                        stored_values = stored[name]
+                        if name not in ("observations", "infos"):
+                            stored_values = stored_values[:-1]
+                        episode_batch[name] = _concat_arrays(
+                            name, stored_values, values
+                        )
+
+                episode_batch["episode_id"] = np.full(
+                    episode_steps + pad, episode_id, dtype=np.int32
+                )
+                episode_batch = pa.RecordBatch.from_pydict(episode_batch)
+
+                episode_metadata: dict = {
+                    "id": episode_id,
+                    "total_steps": episode_steps,
+                }
+                if episode_data.seed is not None:
+                    episode_metadata["seed"] = episode_data.seed
+                if episode_data.options is not None:
+                    episode_metadata["options"] = episode_data.options
+                # Fail before writing the steps if the options can't be stored.
+                json.dumps(episode_metadata, cls=NumpyEncoder)
+
+                ds.write_dataset(
+                    episode_batch,
+                    self.data_path,
+                    format=self.FORMAT,
+                    partitioning=["episode_id"],
+                    existing_data_behavior="overwrite_or_ignore",
+                    # Without this, threaded writes can store the chunks of a long
+                    # episode out of order.
+                    preserve_order=True,
+                )
+
+                self.update_episode_metadata([episode_metadata], [episode_id])
+                total_steps += len(rewards)
+                total_episodes = max(total_episodes, episode_id + 1)
+        finally:
+            # If an episode is rejected, still count the ones written before it.
+            self.update_metadata(
+                {
+                    "total_steps": total_steps,
+                    "total_episodes": total_episodes,
+                    "dataset_size": self.get_size(),
+                }
             )
-            episode_batch = pa.RecordBatch.from_pydict(episode_batch)
-
-            total_steps += len(rewards)
-            ds.write_dataset(
-                episode_batch,
-                self.data_path,
-                format=self.FORMAT,
-                partitioning=["episode_id"],
-                existing_data_behavior="overwrite_or_ignore",
-                # Without this, threaded writes can store the chunks of a long
-                # episode out of order.
-                preserve_order=True,
-            )
-
-            episode_metadata: dict = {"id": episode_id, "total_steps": episode_steps}
-            if episode_data.seed is not None:
-                episode_metadata["seed"] = episode_data.seed
-            if episode_data.options is not None:
-                episode_metadata["options"] = episode_data.options
-            self.update_episode_metadata([episode_metadata], [episode_id])
-
-        self.update_metadata(
-            {
-                "total_steps": total_steps,
-                "total_episodes": total_episodes,
-                "dataset_size": self.get_size(),
-            }
-        )
 
 
 class ParquetStorage(ArrowStorage):

@@ -1256,3 +1256,131 @@ def test_rejected_append_leaves_the_episode_unchanged(
     assert episode["infos"]["n"].keys() == {"b"}
     np.testing.assert_array_equal(episode["infos"]["a"], [8.0, 9.0, 10.0])
     np.testing.assert_array_equal(episode["infos"]["n"]["b"], [1.0, 2.0, 3.0])
+
+
+def _make_steps(num_obs, rewards, **kwargs):
+    num_steps = len(rewards)
+    return EpisodeBuffer(
+        observations=np.zeros((num_obs, 1), dtype=np.float32),
+        actions=np.zeros((num_steps, 1), dtype=np.float32),
+        rewards=rewards,
+        terminations=np.zeros(num_steps, dtype=np.bool_),
+        truncations=np.zeros(num_steps, dtype=np.bool_),
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize(
+    "stored, new",
+    [
+        pytest.param(np.array([1]), np.array([0.5]), id="int_float"),
+        pytest.param(
+            np.array([1], np.float32), np.array([0.1], np.float64), id="float32_float64"
+        ),
+        pytest.param(
+            np.array([1], np.int8), np.array([1000], np.int64), id="int8_int64"
+        ),
+    ],
+)
+def test_append_keeps_values_of_another_dtype(tmp_path, data_format, stored, new):
+    """Appended values are not rounded to the dtype of the stored ones."""
+    box = spaces.Box(-10, 10, (1,), np.float32)
+    path = tmp_path / "dataset"
+    storage = MinariStorage.new(path, box, box, data_format=data_format)
+    storage.update_episodes([_make_steps(2, stored)])
+    storage.update_episodes([_make_steps(1, new, id=0)])
+    storage.update_episodes([_make_steps(1, stored, id=0)])
+
+    storage = MinariStorage.read(path)
+    assert storage.total_steps == 3
+    episode = next(iter(storage.get_episodes([0])))
+    assert episode["rewards"].tolist() == [stored[0], new[0], stored[0]]
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_append_rejects_values_without_a_common_dtype(tmp_path, data_format):
+    """An append is rejected if a stored value would have to be rounded."""
+    box = spaces.Box(-10, 10, (1,), np.float32)
+    path = tmp_path / "dataset"
+    storage = MinariStorage.new(path, box, box, data_format=data_format)
+    large = 2**53 + 1  # not a float64
+    storage.update_episodes([_make_steps(2, np.array([large]))])
+    with pytest.raises(ValueError):
+        storage.update_episodes([_make_steps(1, np.array([0.5]), id=0)])
+
+    storage = MinariStorage.read(path)
+    assert storage.total_steps == 1
+    assert next(iter(storage.get_episodes([0])))["rewards"].tolist() == [large]
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_append_with_unsupported_options_changes_nothing(tmp_path, data_format):
+    """Options that can't be stored are rejected before the steps are written."""
+    box = spaces.Box(-10, 10, (1,), np.float32)
+    path = tmp_path / "dataset"
+    storage = MinariStorage.new(path, box, box, data_format=data_format)
+    storage.update_episodes([_make_steps(2, np.array([1.0]))])
+    with pytest.raises(TypeError):
+        storage.update_episodes(
+            [_make_steps(1, np.array([2.0]), id=0, options={"bad": object()})]
+        )
+
+    storage = MinariStorage.read(path)
+    assert storage.total_steps == 1
+    assert next(iter(storage.get_episode_metadata([0])))["total_steps"] == 1
+    assert next(iter(storage.get_episodes([0])))["rewards"].tolist() == [1.0]
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_totals_count_the_episodes_before_a_rejected_one(tmp_path, data_format):
+    """The totals match the stored steps after a batch fails, and after a retry."""
+    box = spaces.Box(-10, 10, (1,), np.float32)
+    path = tmp_path / "dataset"
+    storage = MinariStorage.new(path, box, box, data_format=data_format)
+    storage.update_episodes([_make_steps(2, np.array([1.0]))])
+
+    def check(rewards):
+        storage = MinariStorage.read(path)
+        episodes = list(storage.get_episodes(range(storage.total_episodes)))
+        metadata = list(storage.get_episode_metadata(range(storage.total_episodes)))
+        assert [ep["rewards"].tolist() for ep in episodes] == rewards
+        assert [ep["total_steps"] for ep in metadata] == [len(r) for r in rewards]
+        assert storage.total_steps == sum(len(r) for r in rewards)
+        assert storage.metadata["dataset_size"] == storage.get_size()
+
+    with pytest.raises(ValueError):
+        storage.update_episodes(
+            [
+                _make_steps(1, np.array([2.0]), id=0),
+                _make_steps(2, np.array([5.0])),
+                _make_steps(2, np.array([3.0]), id=0),
+            ]
+        )
+    check([[1.0, 2.0], [5.0]])
+
+    storage.update_episodes([_make_steps(1, np.array([3.0]), id=0)])
+    check([[1.0, 2.0, 3.0], [5.0]])
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize(
+    "bad_data",
+    [
+        {"infos": {"ragged": np.array([[1], [1, 2]], dtype=object)}},
+        {"options": {"unsupported": object()}},
+    ],
+    ids=["infos", "options"],
+)
+def test_retry_after_a_new_episode_fails(tmp_path, data_format, bad_data):
+    """A new episode that can't be written leaves nothing behind."""
+    box = spaces.Box(-10, 10, (1,), np.float32)
+    path = tmp_path / "dataset"
+    storage = MinariStorage.new(path, box, box, data_format=data_format)
+    with pytest.raises((ValueError, TypeError)):
+        storage.update_episodes([_make_steps(2, np.array([1.0]), **bad_data)])
+    storage.update_episodes([_make_steps(2, np.array([2.0]))])
+
+    storage = MinariStorage.read(path)
+    assert (storage.total_episodes, storage.total_steps) == (1, 1)
+    assert next(iter(storage.get_episodes([0])))["rewards"].tolist() == [2.0]

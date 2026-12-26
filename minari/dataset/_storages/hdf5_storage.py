@@ -165,68 +165,79 @@ class HDF5Storage(MinariStorage):
                 yield ep_dict
 
     def update_episodes(self, episodes: Iterable[EpisodeBuffer]):
-        additional_steps = 0
-        with h5py.File(self._file_path, "a", track_order=True) as file:
-            for eps_buff in episodes:
-                total_episodes = len(file.keys())
-                episode_id = eps_buff.id if eps_buff.id is not None else total_episodes
-                assert (
-                    episode_id <= total_episodes
-                ), "Invalid episode id; ids must be sequential."
-                dict_buffer = {
-                    "observations": eps_buff.observations,
-                    "actions": eps_buff.actions,
-                    "rewards": eps_buff.rewards,
-                    "terminations": eps_buff.terminations,
-                    "truncations": eps_buff.truncations,
-                    "infos": eps_buff.infos,
-                }
-                spaces_map = None
-                if self._jpeg_encoding:
-                    spaces_map = {
-                        "observations": self.observation_space,
-                        "actions": self._action_space,
+        written_steps = 0
+        written_episodes = self.total_episodes
+        try:
+            with h5py.File(self._file_path, "a", track_order=True) as file:
+                for eps_buff in episodes:
+                    total_episodes = len(file.keys())
+                    episode_id = (
+                        eps_buff.id if eps_buff.id is not None else total_episodes
+                    )
+                    assert (
+                        episode_id <= total_episodes
+                    ), "Invalid episode id; ids must be sequential."
+                    dict_buffer = {
+                        "observations": eps_buff.observations,
+                        "actions": eps_buff.actions,
+                        "rewards": eps_buff.rewards,
+                        "terminations": eps_buff.terminations,
+                        "truncations": eps_buff.truncations,
+                        "infos": eps_buff.infos,
                     }
-                episode_group = _get_from_h5py(file, f"episode_{episode_id}")
-                if episode_id < total_episodes:
-                    # Check everything first, so a rejected append changes nothing.
-                    num_steps = len(eps_buff.rewards)
-                    for key, value in dict_buffer.items():
-                        stored = episode_group.get(key)
-                        if key == "infos" and not value and not len(stored or ()):
-                            continue  # Empty infos can be missing or an empty group.
-                        space = spaces_map.get(key) if spaces_map else None
-                        _check_append(key, value, stored, num_steps, space)
-                    if eps_buff.seed is not None:
-                        assert "seed" not in episode_group.attrs.keys()
-                    if eps_buff.options is not None:
-                        assert "options" not in episode_group.attrs.keys()
+                    spaces_map = None
+                    if self._jpeg_encoding:
+                        spaces_map = {
+                            "observations": self.observation_space,
+                            "actions": self._action_space,
+                        }
+                    episode_group = _get_from_h5py(file, f"episode_{episode_id}")
+                    if episode_id < total_episodes:
+                        # Check everything first, so a rejected append changes nothing.
+                        num_steps = len(eps_buff.rewards)
+                        for key, value in dict_buffer.items():
+                            stored = episode_group.get(key)
+                            if key == "infos" and not value and not len(stored or ()):
+                                continue  # Empty infos can be missing or an empty group.
+                            space = spaces_map.get(key) if spaces_map else None
+                            _check_append(key, value, stored, num_steps, space)
+                        if eps_buff.seed is not None:
+                            assert "seed" not in episode_group.attrs.keys()
+                        if eps_buff.options is not None:
+                            assert "options" not in episode_group.attrs.keys()
 
-                episode_group.attrs["id"] = episode_id
-                if eps_buff.seed is not None:
-                    episode_group.attrs["seed"] = eps_buff.seed
-                if eps_buff.options is not None:
-                    flatten_option = flatten_dict(eps_buff.options, "options")
-                    episode_group.attrs.update(flatten_option)
+                    try:
+                        episode_group.attrs["id"] = episode_id
+                        if eps_buff.seed is not None:
+                            episode_group.attrs["seed"] = eps_buff.seed
+                        if eps_buff.options is not None:
+                            flatten_option = flatten_dict(eps_buff.options, "options")
+                            episode_group.attrs.update(flatten_option)
 
-                episode_steps = len(eps_buff.rewards)
-                episode_group.attrs["total_steps"] = (
-                    int(episode_group.attrs.get("total_steps", 0)) + episode_steps
-                )
-                additional_steps += episode_steps
-
-                _add_episode_to_group(dict_buffer, episode_group, spaces=spaces_map)
-
-            total_episodes = len(file.keys())
-
-        total_steps = self.total_steps + additional_steps
-        self.update_metadata(
-            {
-                "total_steps": total_steps,
-                "total_episodes": total_episodes,
-                "dataset_size": self.get_size(),
-            }
-        )
+                        episode_steps = len(eps_buff.rewards)
+                        episode_group.attrs["total_steps"] = (
+                            int(episode_group.attrs.get("total_steps", 0))
+                            + episode_steps
+                        )
+                        _add_episode_to_group(
+                            dict_buffer, episode_group, spaces=spaces_map
+                        )
+                    except Exception:
+                        # Don't leave a new episode half written.
+                        if episode_id == total_episodes:
+                            del file[f"episode_{episode_id}"]
+                        raise
+                    written_steps += episode_steps
+                    written_episodes = len(file.keys())
+        finally:
+            # If an episode is rejected, still count the ones written before it.
+            self.update_metadata(
+                {
+                    "total_steps": self.total_steps + written_steps,
+                    "total_episodes": written_episodes,
+                    "dataset_size": self.get_size(),
+                }
+            )
 
 
 def _get_from_h5py(group: h5py.Group, name: str) -> h5py.Group:
@@ -279,13 +290,45 @@ def _check_append(name: str, data: Any, stored: Any, num_steps: int, space: Any 
         same_type = values.dtype == space.dtype
         step_shape = space.shape
     else:
-        stored_text = h5py.check_string_dtype(stored.dtype) is not None
-        same_type = stored_text == (values.dtype.kind in "OSU")
+        same_type = _get_append_dtype(stored, values) is not None
         step_shape = stored.shape[1:]
     if not same_type or values.shape[1:] != step_shape:
         raise ValueError(
             f"Can't append {name}: the shape or type doesn't match the episode."
         )
+
+
+def _get_append_dtype(stored: h5py.Dataset, values: np.ndarray) -> Optional[np.dtype]:
+    """Get a dtype that holds the stored and the new values exactly, if there is one."""
+    if stored.dtype.kind == "O":  # Strings of any length
+        is_text = all(isinstance(value, str) for value in values.flat)
+        return stored.dtype if is_text else None
+    if values.dtype.kind in "OU" or (stored.dtype.kind == "S") != (
+        values.dtype.kind == "S"
+    ):
+        return None
+    if _can_hold(stored.dtype, values):
+        return stored.dtype
+    dtype = np.result_type(stored.dtype, values.dtype)
+    if _can_hold(dtype, values) and _can_hold(dtype, stored[()]):
+        return dtype
+    return None
+
+
+def _can_hold(dtype: np.dtype, values: np.ndarray) -> bool:
+    """Check if `values` can be stored as `dtype` without changing them."""
+    if values.dtype.kind in "iu" and dtype.kind in "iuf" and values.size > 0:
+        if dtype.kind == "f":
+            # Larger integers are rounded.
+            high = 2 ** (np.finfo(dtype).nmant + 1)
+            low = -high
+        else:
+            low, high = np.iinfo(dtype).min, np.iinfo(dtype).max
+        return low <= int(values.min()) and int(values.max()) <= high
+    if values.dtype.kind == "f" and dtype.kind == "f":
+        with np.errstate(over="ignore"):
+            return np.array_equal(values.astype(dtype), values, equal_nan=True)
+    return np.can_cast(values.dtype, dtype)
 
 
 def _add_episode_to_group(
@@ -337,8 +380,18 @@ def _add_episode_to_group(
         elif key in episode_group:
             dataset = episode_group[key]
             assert isinstance(dataset, h5py.Dataset)
-            dataset.resize((dataset.shape[0] + len(data), *dataset.shape[1:]))
-            dataset[-len(data) :] = data
+            dtype = _get_append_dtype(dataset, np.asarray(data))
+            if dtype is not None and dtype != dataset.dtype:
+                # For example, integer rewards followed by float rewards.
+                values = np.concatenate([dataset[()], data]).astype(dtype)
+                maxshape = dataset.maxshape
+                del episode_group[key]
+                episode_group.create_dataset(
+                    key, data=values, chunks=True, maxshape=maxshape
+                )
+            else:
+                dataset.resize((dataset.shape[0] + len(data), *dataset.shape[1:]))
+                dataset[-len(data) :] = data
         elif not isinstance(data, Iterable):
             episode_group.create_dataset(key, data=data)
         else:
