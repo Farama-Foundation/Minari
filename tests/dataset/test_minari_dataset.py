@@ -383,7 +383,7 @@ def test_update_dataset_from_buffer(
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
-def test_missing_env_module(data_format):
+def test_unregistered_env(data_format):
     dataset_id = "dummy-test-v0"
 
     env = gym.make("CartPole-v1")
@@ -414,7 +414,7 @@ def test_missing_env_module(data_format):
         json.dump(metadata, file)
 
     dataset = minari.load_dataset(dataset_id)
-    with pytest.raises(ModuleNotFoundError, match="No module named 'dummymodule'"):
+    with pytest.raises(ValueError, match="DummyEnv-v0.*not registered"):
         dataset.recover_environment()
 
     minari.delete_dataset(dataset_id)

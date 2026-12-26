@@ -14,6 +14,7 @@ from gymnasium.envs.registration import EnvSpec
 from gymnasium.wrappers import RecordEpisodeStatistics  # type: ignore
 
 from minari.data_collector.episode_buffer import EpisodeBuffer
+from minari.dataset._env_spec import resolve_env_spec
 from minari.dataset.minari_dataset import MinariDataset, parse_dataset_id
 from minari.dataset.minari_storage import MinariStorage
 from minari.namespace import create_namespace, list_local_namespaces
@@ -580,7 +581,7 @@ def get_env_spec_dict(env_spec: EnvSpec) -> Dict[str, str]:
     """Create dict of the environment specs, including observation and action space."""
     env: Optional[gym.Env] = None
     try:
-        env = new_env = gym.make(env_spec)
+        env = new_env = gym.make(resolve_env_spec(env_spec, for_spaces=True))
         action_space_table = new_env.action_space.__repr__().replace("\n", "")
         observation_space_table = new_env.observation_space.__repr__().replace("\n", "")
     except Exception as e:

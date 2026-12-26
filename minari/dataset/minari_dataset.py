@@ -16,6 +16,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import Version
 
 from minari.data_collector.episode_buffer import EpisodeBuffer
+from minari.dataset._env_spec import resolve_env_spec
 from minari.dataset.episode_data import EpisodeData
 from minari.dataset.minari_storage import MinariStorage, PathLike
 
@@ -178,6 +179,10 @@ class MinariDataset:
     def recover_environment(self, eval_env: bool = False, **kwargs) -> gym.Env:
         """Recover the Gymnasium environment used to create the dataset.
 
+        The environment and any additional wrappers must be registered locally.
+        Recovery passes the saved constructor arguments to the registered
+        environment. Review those arguments before recovering an unfamiliar dataset.
+
         Args:
             eval_env (bool): if True, the returned Gymnasium environment will be that intended to be used for evaluation. If no eval_env was specified when creating the dataset, the returned environment will be the same as the one used for creating the dataset. Default False.
             **kwargs: any other parameter that you want to pass to the `gym.make` function.
@@ -206,17 +211,18 @@ class MinariDataset:
                         f'We recommend to install the required version with `pip install "{req_str}"`'
                     )
 
-        if eval_env:
-            if self._eval_env_spec is not None:
-                return gym.make(self._eval_env_spec, **kwargs)
+        spec = self.env_spec
+        if eval_env and self._eval_env_spec is not None:
+            spec = self._eval_env_spec
+        elif eval_env:
             logging.info(
                 f"`eval_env` has been set to True but the dataset {self._dataset_id} doesn't provide an evaluation environment. Instead, the environment used for collecting the data will be returned: {self._env_spec}"
             )
 
-        if self.env_spec is None:
+        if spec is None:
             raise ValueError("Environment cannot be recovered when env_spec is None")
 
-        return gym.make(self.env_spec, **kwargs)
+        return gym.make(resolve_env_spec(spec), **kwargs)
 
     def set_seed(self, seed: int):
         """Set seed for random episode sampling generator."""

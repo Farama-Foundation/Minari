@@ -275,12 +275,31 @@ TOTAL EPISODES SECOND SPLIT: 5
 
 ### Recover Environment
 
-```{eval-rst}
-From a :class:`minari.MinariDataset` object we can also recover the Gymnasium environment used to create the dataset, this can be useful for reproducibility or to generate more data for a specific dataset:
-```
+You can sample a dataset with stored observation and action spaces without installing its environment.
+To recover the environment, first register its exact ID with Gymnasium using code you trust.
+Minari checks the saved entry points and additional wrappers against that registration.
+Recovery uses the saved constructor arguments, so review them before recovering an unfamiliar dataset.
+If a dataset lacks either space, Minari can only infer it when the saved constructor arguments also match the registration.
+
+For example, `D4RL/door/human-v2` records `AdroitHandDoor-v1`.
+For exact reproduction, use the original environment version.
+Recent versions of Gymnasium-Robotics register only `AdroitHandDoor-v2`, which [changes the dense reward](https://robotics.farama.org/envs/adroit_hand/adroit_door/#version-history).
+For this rollout we explicitly allow the installed implementation under the old ID.
 
 ```python
+import gymnasium as gym
+import gymnasium_robotics
 import minari
+
+gym.register_envs(gymnasium_robotics)
+if "AdroitHandDoor-v1" not in gym.registry:
+    door = gym.spec("AdroitHandDoor-v2")
+    gym.register(
+        "AdroitHandDoor-v1",
+        entry_point=door.entry_point,
+        kwargs=door.kwargs,
+        max_episode_steps=door.max_episode_steps,
+    )
 
 dataset = minari.load_dataset('D4RL/door/human-v2')
 env = dataset.recover_environment()
@@ -290,6 +309,7 @@ for _ in range(100):
     obs, rew, terminated, truncated, info = env.step(env.action_space.sample())
     if terminated or truncated:
         env.reset()
+env.close()
 ```
 
 
@@ -380,7 +400,7 @@ env = DataCollector(env, record_infos=True)
 In this example, the :class:`minari.DataCollector` wraps the `'CartPole-v1'` environment from Gymnasium. We set ``record_infos=True`` so the wrapper will also collect the returned ``info`` dictionaries to create the dataset. For the full list of arguments, read the :class:`minari.DataCollector` documentation.
 
 .. note::
-   The environment spec is saved with the dataset so that :func:`minari.MinariDataset.recover_environment` can rebuild it later. Wrappers that do not inherit from ``gymnasium.utils.RecordConstructorArgs``, such as the ``Monitor`` wrapper from Stable Baselines3, usually cannot be rebuilt, and :class:`minari.DataCollector` warns you if one of them is inside.
+   The environment spec is saved with the dataset so that :func:`minari.MinariDataset.recover_environment` can rebuild it later. Include additional wrappers in the local registration with ``gymnasium.register(..., additional_wrappers=...)``. Wrappers that do not inherit from ``gymnasium.utils.RecordConstructorArgs``, such as the ``Monitor`` wrapper from Stable Baselines3, usually cannot be rebuilt, and :class:`minari.DataCollector` warns you if one of them is inside.
 
    If the wrapper does not change the observations, actions or rewards, apply it outside the collector. Keep a reference to the collector, because ``create_dataset`` must be called on it:
 

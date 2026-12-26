@@ -12,6 +12,7 @@ import numpy as np
 from gymnasium.envs.registration import EnvSpec
 
 from minari.data_collector.episode_buffer import EpisodeBuffer
+from minari.dataset._env_spec import resolve_env_spec
 from minari.serialization import deserialize_space, serialize_space
 
 
@@ -99,7 +100,7 @@ class MinariStorage(ABC):
                 .replace('"autoreset": false, ', "")
             )
             env_spec = EnvSpec.from_json(env_spec_str)
-            env = gym.make(env_spec)
+            env = gym.make(resolve_env_spec(env_spec, for_spaces=True))
             try:
                 if observation_space is None:
                     observation_space = env.observation_space
