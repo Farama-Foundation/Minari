@@ -85,7 +85,7 @@ class ArrowStorage(MinariStorage):
             # Read the whole episode as one batch: scanner batches have a
             # fixed maximum size and would split long episodes. A single
             # episode is small, so a thread pool costs more than it saves.
-            table = pa.dataset.dataset(
+            table = ds.dataset(
                 f"{self.data_path}/{ep_id}",
                 format=self.FORMAT,
                 ignore_prefixes=["_", ".", "metadata.json"],

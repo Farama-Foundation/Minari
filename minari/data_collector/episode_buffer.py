@@ -1,23 +1,29 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional, Union
+from typing import Optional
+
+import numpy as np
 
 from minari.dataset.step_data import StepData
 
 
 @dataclass(frozen=True)
 class EpisodeBuffer:
-    """Contains the data of a single episode."""
+    """Contains the data of a single episode.
+
+    Completed episodes can use NumPy arrays. For incremental collection with
+    `add_step_data`, keep rewards, terminations and truncations as lists.
+    """
 
     id: Optional[int] = None
     seed: Optional[int] = None
     options: Optional[dict] = None
-    observations: Union[None, list, dict, tuple] = None
-    actions: Union[None, list, dict, tuple] = None
-    rewards: list = field(default_factory=list)
-    terminations: list = field(default_factory=list)
-    truncations: list = field(default_factory=list)
+    observations: list | dict | tuple | np.ndarray | None = None
+    actions: list | dict | tuple | np.ndarray | None = None
+    rewards: list | np.ndarray = field(default_factory=list)
+    terminations: list | np.ndarray = field(default_factory=list)
+    truncations: list | np.ndarray = field(default_factory=list)
     infos: Optional[dict] = None
 
     def add_step_data(self, step_data: StepData) -> EpisodeBuffer:
@@ -28,7 +34,19 @@ class EpisodeBuffer:
 
         Returns:
             EpisodeBuffer: episode buffer with appended data
+
+        Raises:
+            TypeError: If rewards, terminations or truncations are not lists.
         """
+        if (
+            not isinstance(self.rewards, list)
+            or not isinstance(self.terminations, list)
+            or not isinstance(self.truncations, list)
+        ):
+            raise TypeError(
+                "add_step_data requires lists for rewards, terminations and truncations"
+            )
+
         try:
             import jax.tree_util as jtu
         except ImportError:
