@@ -85,7 +85,7 @@ class ArrowStorage(MinariStorage):
             # Read the whole episode as one batch: scanner batches have a
             # fixed maximum size and would split long episodes. A single
             # episode is small, so a thread pool costs more than it saves.
-            table = pa.dataset.dataset(
+            table = ds.dataset(
                 f"{self.data_path}/{ep_id}",
                 format=self.FORMAT,
                 ignore_prefixes=["_", ".", "metadata.json"],
@@ -106,12 +106,12 @@ class ArrowStorage(MinariStorage):
                 "observations": _decode_space(
                     self.observation_space,
                     episode["observations"],
-                    jpeg_encoding=self._jpeg_encoding,
+                    jpeg_encoding=self._read_jpeg_encoding,
                 ),
                 "actions": _decode_space(
                     self.action_space,
                     episode["actions"][:-1],
-                    jpeg_encoding=self._jpeg_encoding,
+                    jpeg_encoding=self._read_jpeg_encoding,
                 ),
                 "rewards": np.asarray(episode["rewards"])[:-1],
                 "terminations": np.asarray(episode["terminations"])[:-1],
@@ -237,7 +237,18 @@ def _encode_space(
         values = values.reshape(values.shape[0], -1)
         values = np.pad(values, ((0, pad), (0, 0)))
         dtype = pa.list_(pa.from_numpy_dtype(space.dtype), list_size=values.shape[1])
-        return pa.FixedSizeListArray.from_arrays(values.reshape(-1), type=dtype)
+        values = values.reshape(-1)
+        array = pa.array(values, type=dtype.value_type)
+        if values.dtype not in (space.dtype, object):
+            # A space can contain values of another dtype, e.g. bool arrays in MultiBinary.
+            # Arrow rounds or overflows some values that the dtype can't hold.
+            stored_values = array.to_numpy(zero_copy_only=False)
+            if not np.array_equal(stored_values, values, equal_nan=True):
+                raise ValueError(
+                    f"Can't store {values.dtype} values as {space.dtype}, the dtype of "
+                    f"{space}, without changing them."
+                )
+        return pa.FixedSizeListArray.from_arrays(array, type=dtype)
     elif isinstance(space, gym.spaces.Discrete):
         values = np.asarray(values).reshape(-1, 1)
         values = np.pad(values, ((0, pad), (0, 0)))
@@ -248,7 +259,7 @@ def _encode_space(
         return pa.array(values + [None] * pad)
 
 
-def _decode_space(space, values: pa.Array, jpeg_encoding: bool = True):
+def _decode_space(space, values: pa.Array, jpeg_encoding: Optional[bool] = True):
     if isinstance(space, gym.spaces.Dict):
         return {
             name: _decode_space(
@@ -266,7 +277,11 @@ def _decode_space(space, values: pa.Array, jpeg_encoding: bool = True):
             ]
         )
 
-    elif jpeg_encoding and is_image_space(space):
+    if jpeg_encoding is None:
+        # JPEG frames are binary values. Raw pixels use fixed-size lists.
+        jpeg_encoding = pa.types.is_binary(values.type)
+
+    if jpeg_encoding and is_image_space(space):
         first_image = io.BytesIO((values[0]).as_py())
         first_image = np.array(Image.open(first_image))
         jpeg_images = np.empty((len(values),) + first_image.shape, dtype=np.uint8)
@@ -277,7 +292,15 @@ def _decode_space(space, values: pa.Array, jpeg_encoding: bool = True):
         return jpeg_images
 
     elif isinstance(space, _FIXEDLIST_SPACES):
-        data = np.stack(values.to_numpy(zero_copy_only=False))
+        # flatten() respects slices (e.g. the unpadded actions) but skips null rows.
+        if (
+            isinstance(values, pa.FixedSizeListArray)
+            and len(values)
+            and not values.null_count
+        ):
+            data = values.flatten().to_numpy(zero_copy_only=False, writable=True)
+        else:
+            data = np.stack(values.to_numpy(zero_copy_only=False))
         return data.reshape(-1, *space.shape)
     elif isinstance(space, gym.spaces.Discrete):
         return values.to_numpy()
