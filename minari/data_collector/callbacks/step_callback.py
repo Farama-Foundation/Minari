@@ -1,4 +1,4 @@
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Union
 
 import gymnasium as gym
 
@@ -14,7 +14,7 @@ class StepDataCallback:
 
     def __call__(
         self,
-        env: gym.Env,
+        env: Union[gym.Env, gym.vector.VectorEnv],
         obs: Any,
         info: Dict[str, Any],
         action: Optional[Any] = None,
@@ -45,7 +45,7 @@ class StepDataCallback:
         with `position` and `orientation`
 
         Args:
-            env (gym.Env): current Gymnasium environment.
+            env (gym.Env | gym.vector.VectorEnv): current Gymnasium environment, or the vector environment when collecting with `VectorDataCollector`.
             obs (Any): observation returned by `env.step(action)`
             info (Dict): information dictionary returned by `env.step(action)`
             action (Optional[Any], optional): stepping action in `env.step(action)`. Defaults to None.

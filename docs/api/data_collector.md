@@ -26,3 +26,19 @@ data_collector/episode_metadata_callback
 .. autofunction:: minari.DataCollector.add_to_dataset
 .. autofunction:: minari.DataCollector.close
 ```
+
+## minari.VectorDataCollector
+
+```{eval-rst}
+.. autoclass:: minari.VectorDataCollector
+```
+
+### Methods
+
+```{eval-rst}
+.. autofunction:: minari.VectorDataCollector.step
+.. autofunction:: minari.VectorDataCollector.reset
+.. autofunction:: minari.VectorDataCollector.create_dataset
+.. autofunction:: minari.VectorDataCollector.add_to_dataset
+.. autofunction:: minari.VectorDataCollector.close
+```
