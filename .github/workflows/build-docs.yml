@@ -25,7 +25,19 @@ jobs:
       - name: Install Minari
         run: pip install .[all]
 
+      - name: Check out published dataset previews
+        uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: .gif-cache
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /main/datasets/**/*.gif
+
       - name: Build Datasets Docs
+        env:
+          MINARI_GIF_CACHE_DIR: .gif-cache/main/datasets
         run: xvfb-run --auto-servernum python docs/_scripts/gen_dataset_md.py
 
       - name: Build Community Datasets Docs
@@ -33,6 +45,14 @@ jobs:
 
       - name: Build
         run: sphinx-build -b dirhtml -v docs _build
+
+      - name: Build Markdown
+        # The HTML build wrote sphinx-gallery's root index into docs/tutorials (the examples
+        # folder), which would make the second build treat it as a hand-written index
+        run: |
+          rm -f docs/tutorials/index.rst
+          sphinx-build -b markdown -d _build/.doctrees docs _build_md
+          rsync -a --include='*/' --include='*.md' --exclude='*' --prune-empty-dirs _build_md/ _build/
 
       - name: Remove .doctrees
         run: rm -r _build/.doctrees

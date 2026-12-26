@@ -4,7 +4,7 @@ import inspect
 import json
 from collections import OrderedDict
 from functools import singledispatch
-from typing import Dict, Union
+from typing import Callable, Dict, Union
 
 import gymnasium
 import numpy as np
@@ -118,13 +118,16 @@ def _serialize_text(space: spaces.Text, to_string=True) -> Union[Dict, str]:
         return result
 
 
+_Deserializer = Callable[[Dict], spaces.Space]
+
+
 class type_value_dispatch:
-    def __init__(self, func) -> None:
-        self.registry = {}
+    def __init__(self, func: _Deserializer) -> None:
+        self.registry: Dict[str, _Deserializer] = {}
         self.default = func
 
     def register(self, type: str):
-        def decorator(method):
+        def decorator(method: _Deserializer):
             self.registry[type] = method
             return method
 

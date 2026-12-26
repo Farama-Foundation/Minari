@@ -32,7 +32,7 @@ jobs:
         run: pip install .[all]
 
       - name: Build Datasets Docs
-        run: xvfb-run --auto-servernum python docs/_scripts/gen_dataset_md.py
+        run: xvfb-run --auto-servernum python docs/_scripts/gen_dataset_md.py --max-new-gifs 0
 
       - name: Build Community Datasets Docs
         run: python docs/_scripts/gen_community.py
