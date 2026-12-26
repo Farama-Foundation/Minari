@@ -39,7 +39,7 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                                       |
 |---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | BabyAI-GoToRedBall-v0                                                                                                                                                 |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (8, 8, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7fac4f5b3880>, None))` |
+| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (8, 8, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7fd03b9ab880>, None))` |
 | Action Space        | `Discrete(7)`                                                                                                                                                         |
 | entry_point         | `minigrid.envs.babyai:GoToRedBall`                                                                                                                                    |
 | max_episode_steps   | None                                                                                                                                                                  |

@@ -1,5 +1,7 @@
 # Medium-Diverse
 
+![Replay of recorded episodes in medium-diverse-v2](datasets/D4RL/antmaze/medium-diverse-v2.gif)
+
 ## Description
 
 The data is collected from the [`AntMaze_Medium_Diverse_GR-v4`](https://robotics.farama.org/envs/maze/ant_maze/) environment. At the beginning of each episode the goal and agent’s reset locations are selected from hand-picked cells in the map provided. The success rate of all the trajectories is more than 80%, failed trajectories occur because the Ant flips and can’t stand up again. As in `v1` the reward is sparse, but the data is collected with `continuing_task=False`: the episode terminates as soon as the Ant reaches the goal, so the reward can be collected only once and the maximum return of an episode is 1. The Ant reaches the goals by following a set of waypoints using a goal-reaching policy trained using SAC.

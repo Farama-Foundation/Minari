@@ -38,7 +38,7 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                                       |
 |---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | BabyAI-GoToObjMaze-v0                                                                                                                                                 |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (7, 7, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7fbe28de8540>, None))` |
+| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (7, 7, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f3dd31ac540>, None))` |
 | Action Space        | `Discrete(7)`                                                                                                                                                         |
 | entry_point         | `minigrid.envs.babyai:GoTo`                                                                                                                                           |
 | max_episode_steps   | None                                                                                                                                                                  |

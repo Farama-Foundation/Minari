@@ -1,5 +1,7 @@
 # Expert
 
+![Replay of recorded episodes in expert-v0](datasets/mujoco/ant/expert-v0.gif)
+
 ## Description
 
 Ant expert fine tuned policy, model training at https://github.com/Kallinteris-Andreas/gymnasium-mujuco-v5-envs-validation .

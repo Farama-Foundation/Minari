@@ -39,7 +39,7 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                                        |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | BabyAI-UnlockPickup-v0                                                                                                                                                 |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (11, 6, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f73731b3740>, None))` |
+| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (11, 6, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f29edd53740>, None))` |
 | Action Space        | `Discrete(7)`                                                                                                                                                          |
 | entry_point         | `minigrid.envs.babyai:UnlockPickup`                                                                                                                                    |
 | max_episode_steps   | None                                                                                                                                                                   |

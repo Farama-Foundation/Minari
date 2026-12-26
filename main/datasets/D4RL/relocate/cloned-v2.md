@@ -1,5 +1,7 @@
 # Cloned
 
+![Replay of recorded episodes in cloned-v2](datasets/D4RL/relocate/cloned-v2.gif)
+
 ## Description
 
 Data obtained by training an imitation policy on the demonstrations from `expert` and `human`, then running the policy, and mixing data at a 50-50 ratio with the demonstrations. This dataset is provided by [D4RL](https://github.com/Farama-Foundation/D4RL/wiki/Tasks#adroit). The environment used to collect the dataset is [`AdroitHandRelocate-v1`](https://robotics.farama.org/envs/adroit_hand/adroit_relocate/).

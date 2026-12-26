@@ -1,5 +1,7 @@
 # Optimal-Fullobs
 
+![Replay of recorded episodes in optimal-fullobs-v0](datasets/minigrid/BabyAI-PutNextS7N4/optimal-fullobs-v0.gif)
+
 ## Description
 
 The dataset was generated using the expert bot from the BabyAI original repository and adapted to the latest version of the environment. The bot is a hard-coded planner, which solves all the tasks optimally.
@@ -37,7 +39,7 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                                        |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | BabyAI-PutNextS7N4-v0                                                                                                                                                  |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (13, 7, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f52e17a7880>, None))` |
+| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (13, 7, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f6e00597880>, None))` |
 | Action Space        | `Discrete(7)`                                                                                                                                                          |
 | entry_point         | `minigrid.envs.babyai:PutNext`                                                                                                                                         |
 | max_episode_steps   | None                                                                                                                                                                   |

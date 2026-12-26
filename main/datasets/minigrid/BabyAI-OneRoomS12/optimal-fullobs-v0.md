@@ -39,7 +39,7 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                                         |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | BabyAI-OneRoomS12-v0                                                                                                                                                    |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (12, 12, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7ff604db7880>, None))` |
+| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (12, 12, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f963b1bf880>, None))` |
 | Action Space        | `Discrete(7)`                                                                                                                                                           |
 | entry_point         | `minigrid.envs.babyai:OneRoomS8`                                                                                                                                        |
 | max_episode_steps   | None                                                                                                                                                                    |

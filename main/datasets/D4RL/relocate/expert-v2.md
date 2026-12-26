@@ -1,5 +1,7 @@
 # Expert
 
+![Replay of recorded episodes in expert-v2](datasets/D4RL/relocate/expert-v2.gif)
+
 ## Description
 
 Trajectories have expert data from a fine-tuned RL policy provided in the [DAPG](https://github.com/aravindr93/hand_dapg) repository. The environment used to collect the dataset is [`AdroitHandRelocate-v1`](https://robotics.farama.org/envs/adroit_hand/adroit_relocate/).

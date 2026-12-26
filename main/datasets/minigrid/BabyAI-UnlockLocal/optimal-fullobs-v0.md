@@ -37,7 +37,7 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                                         |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | BabyAI-UnlockLocal-v0                                                                                                                                                   |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (22, 22, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f87bffab880>, None))` |
+| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (22, 22, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7fb2c5d57880>, None))` |
 | Action Space        | `Discrete(7)`                                                                                                                                                           |
 | entry_point         | `minigrid.envs.babyai:UnlockLocal`                                                                                                                                      |
 | max_episode_steps   | None                                                                                                                                                                    |

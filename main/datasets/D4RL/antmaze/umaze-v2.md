@@ -1,5 +1,7 @@
 # Umaze
 
+![Replay of recorded episodes in umaze-v2](datasets/D4RL/antmaze/umaze-v2.gif)
+
 ## Description
 
 The data is collected from the [`AntMaze_UMaze-v4`](https://robotics.farama.org/envs/maze/ant_maze/) environment, which contains a U shape maze. Every episode has the same fixed goal and reset locations. The success rate of all the trajectories is more than 90%, failed trajectories occur because the Ant flips and can’t stand up again. As in `v1` the reward is sparse, but the data is collected with `continuing_task=False`: the episode terminates as soon as the Ant reaches the goal, so the reward can be collected only once and the maximum return of an episode is 1. The Ant reaches the goals by following a set of waypoints using a goal-reaching policy trained using SAC.

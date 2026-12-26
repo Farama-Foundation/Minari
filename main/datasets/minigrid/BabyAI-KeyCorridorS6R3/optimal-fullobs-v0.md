@@ -39,7 +39,7 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                                         |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | BabyAI-KeyCorridorS6R3-v0                                                                                                                                               |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (16, 16, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f556b7b3600>, None))` |
+| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (16, 16, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f941cd27600>, None))` |
 | Action Space        | `Discrete(7)`                                                                                                                                                           |
 | entry_point         | `minigrid.envs.babyai:KeyCorridor`                                                                                                                                      |
 | max_episode_steps   | None                                                                                                                                                                    |

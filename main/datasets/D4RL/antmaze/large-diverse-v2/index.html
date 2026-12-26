@@ -1278,6 +1278,8 @@
             
             <section class="tex2jax_ignore mathjax_ignore" id="large-diverse">
 <h1>Large-Diverse<a class="headerlink" href="#large-diverse" title="Link to this heading">¶</a></h1>
+<a class="reference internal image-reference" href="../large-diverse-v2.gif"><img alt="Replay of recorded episodes in large-diverse-v2" class="align-center" src="../large-diverse-v2.gif" style="width: 200px;" />
+</a>
 <section id="description">
 <h2>Description<a class="headerlink" href="#description" title="Link to this heading">¶</a></h2>
 <p>The data is collected from the <a class="reference external" href="https://robotics.farama.org/envs/maze/ant_maze/"><code class="docutils literal notranslate"><span class="pre">AntMaze_Large_Diverse_GR-v4</span></code></a> environment. At the beginning of each episode the goal and agent’s reset locations are selected from hand-picked cells in the map provided. The success rate of all the trajectories is more than 80%, failed trajectories occur because the Ant flips and can’t stand up again. As in <code class="docutils literal notranslate"><span class="pre">v1</span></code> the reward is sparse, but the data is collected with <code class="docutils literal notranslate"><span class="pre">continuing_task=False</span></code>: the episode terminates as soon as the Ant reaches the goal, so the reward can be collected only once and the maximum return of an episode is 1. The Ant reaches the goals by following a set of waypoints using a goal-reaching policy trained using SAC.</p>

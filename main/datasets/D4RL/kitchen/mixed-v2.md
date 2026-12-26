@@ -1,5 +1,7 @@
 # Mixed
 
+![Replay of recorded episodes in mixed-v2](datasets/D4RL/kitchen/mixed-v2.gif)
+
 ## Description
 
 The mixed dataset contains various subtasks being performed, but the 4 target subtasks are never completed in sequence together.
