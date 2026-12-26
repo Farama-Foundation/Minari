@@ -12,6 +12,7 @@ from minari import DataCollector, EpisodeData, MinariDataset, StepDataCallback
 from minari.dataset._storages import get_storage_keys
 from minari.dataset.minari_dataset import parse_dataset_id
 from minari.namespace import get_namespace_metadata, list_local_namespaces
+from minari.storage.datasets_root_dir import get_dataset_path
 from tests.common import (
     check_infos_equal,
     check_load_and_delete_dataset,
@@ -310,3 +311,81 @@ def test_close_twice():
     env.close()
     assert not os.path.exists(tmp_dir)
     env.close()
+
+
+def _collect_cartpole_steps(env, num_steps=5):
+    env.reset(seed=0)
+    for _ in range(num_steps):
+        env.step(env.action_space.sample())
+
+
+def _raising_expert_policy(obs):
+    raise RuntimeError("expert policy failed")
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_failure_after_move_keeps_collected_data(monkeypatch, data_format):
+    """The only copy of the rollout may already be in the dataset directory."""
+    dataset_id = "cartpole/late-failure-v0"
+
+    def fail_reset():
+        raise RuntimeError("storage reset failed")
+
+    with DataCollector(gym.make("CartPole-v1"), data_format=data_format) as collector:
+        observations = [collector.reset(seed=0)[0].copy()]
+        actions = [0, 1, 0]
+        for action in actions:
+            observations.append(collector.step(action)[0].copy())
+        monkeypatch.setattr(collector, "_reset_storage", fail_reset)
+        with pytest.raises(RuntimeError, match="storage reset failed"):
+            collector.create_dataset(dataset_id)
+
+    saved = minari.load_dataset(dataset_id, download=False)
+    assert saved.total_steps == len(actions)
+    np.testing.assert_array_equal(saved[0].observations, observations)
+    np.testing.assert_array_equal(saved[0].actions, actions)
+
+
+@pytest.mark.parametrize(
+    "bad_kwargs,error",
+    [
+        (
+            {"expert_policy": lambda obs: 0, "ref_max_score": 500.0},
+            ValueError,
+        ),
+        ({"eval_env": 1}, ValueError),
+        ({"expert_policy": _raising_expert_policy}, RuntimeError),
+    ],
+)
+def test_failed_create_dataset_leaves_no_directory(bad_kwargs, error):
+    dataset_id = "cartpole/test-v0"
+    env = DataCollector(gym.make("CartPole-v1"))
+    _collect_cartpole_steps(env)
+
+    with pytest.raises(error):
+        env.create_dataset(dataset_id, **bad_kwargs)
+
+    assert not os.path.exists(get_dataset_path(dataset_id))
+
+    dataset = env.create_dataset(dataset_id, ref_min_score=0.0, ref_max_score=500.0)
+    assert dataset.total_episodes == 1
+    assert dataset_id in minari.list_local_datasets()
+    env.close()
+
+    check_load_and_delete_dataset(dataset_id)
+
+
+def test_create_dataset_with_existing_id_keeps_existing_dataset():
+    dataset_id = "cartpole/test-v0"
+    env = DataCollector(gym.make("CartPole-v1"))
+    _collect_cartpole_steps(env)
+    env.create_dataset(dataset_id, ref_min_score=0.0, ref_max_score=500.0)
+
+    _collect_cartpole_steps(env)
+    with pytest.raises(ValueError, match="already exists"):
+        env.create_dataset(dataset_id, ref_min_score=0.0, ref_max_score=500.0)
+    env.close()
+
+    dataset = minari.load_dataset(dataset_id)
+    assert dataset.total_episodes == 1
+    check_load_and_delete_dataset(dataset_id)
