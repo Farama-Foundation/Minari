@@ -147,6 +147,7 @@ EPISODE ID'S SAMPLE 4: [19, 4, 12, 17, 21]
 Notice that in each sample non of the episodes are sampled more than once but the same episode can be retrieved in different :func:`minari.MinariDataset.sample_episodes` calls.
 
 Minari doesn't serve the purpose of creating replay buffers out of the Minari datasets, we leave this task for the user to make for their specific needs.
+
 To create your own buffers and dataloaders, you may need the ability to iterate through an episodes in a deterministic order. This can be achieved with :func:`minari.MinariDataset.iterate_episodes`. This method is a generator that iterates over :class:`minari.EpisodeData` episodes from :class:`minari.MinariDataset`. Specific indices can be also provided. For example:
 ```
 
@@ -210,6 +211,42 @@ TOTAL EPISODES ORIGINAL DATASET: 25
 TOTAL EPISODES FILTER DATASET: 18
 ```
 
+```{eval-rst}
+When filtering large trajectories by episode return, use the stored episode metadata to select episodes without loading observations or actions. The callable passed to :func:`minari.MinariDataset.filter_episodes_by_metadata` receives the metadata dictionary of one episode:
+```
+
+```python
+import minari
+
+dataset = minari.load_dataset("D4RL/door/human-v2")
+
+# get episodes with a return greater than 500
+filter_dataset = dataset.filter_episodes_by_metadata(
+    lambda metadata: metadata["rewards_sum"] > 500
+)
+```
+
+The predicate can also read statistics recorded by a custom episode metadata callback.
+
+```{eval-rst}
+To compare episodes with each other, read their metadata with :func:`minari.MinariDataset.iterate_episode_metadata`. For example, to keep the 5 episodes with the highest return:
+```
+
+```python
+import minari
+import numpy as np
+
+dataset = minari.load_dataset("D4RL/door/human-v2")
+
+returns = [metadata["rewards_sum"] for metadata in dataset.iterate_episode_metadata()]
+top_indices = dataset.episode_indices[np.argsort(returns)[-5:]]
+top_dataset = minari.MinariDataset(dataset.storage, episode_indices=top_indices)
+```
+
+```{eval-rst}
+Every episode has the ``id`` and ``total_steps`` metadata. Reward statistics and custom keys can be missing for some or all episodes, depending on how the dataset was created. In that case, compute them from the episodes with :func:`minari.MinariDataset.iterate_episodes` or :func:`minari.MinariDataset.filter_episodes`.
+```
+
 #### Split Dataset
 
 ```{eval-rst}
@@ -238,12 +275,31 @@ TOTAL EPISODES SECOND SPLIT: 5
 
 ### Recover Environment
 
-```{eval-rst}
-From a :class:`minari.MinariDataset` object we can also recover the Gymnasium environment used to create the dataset, this can be useful for reproducibility or to generate more data for a specific dataset:
-```
+You can sample a dataset with stored observation and action spaces without installing its environment.
+To recover the environment, first register its exact ID with Gymnasium using code you trust.
+Minari checks the saved entry points and additional wrappers against that registration.
+Recovery uses the saved constructor arguments, so review them before recovering an unfamiliar dataset.
+If a dataset lacks either space, Minari can only infer it when the saved constructor arguments also match the registration.
+
+For example, `D4RL/door/human-v2` records `AdroitHandDoor-v1`.
+For exact reproduction, use the original environment version.
+Recent versions of Gymnasium-Robotics register only `AdroitHandDoor-v2`, which [changes the dense reward](https://robotics.farama.org/envs/adroit_hand/adroit_door/#version-history).
+For this rollout we explicitly allow the installed implementation under the old ID.
 
 ```python
+import gymnasium as gym
+import gymnasium_robotics
 import minari
+
+gym.register_envs(gymnasium_robotics)
+if "AdroitHandDoor-v1" not in gym.registry:
+    door = gym.spec("AdroitHandDoor-v2")
+    gym.register(
+        "AdroitHandDoor-v1",
+        entry_point=door.entry_point,
+        kwargs=door.kwargs,
+        max_episode_steps=door.max_episode_steps,
+    )
 
 dataset = minari.load_dataset('D4RL/door/human-v2')
 env = dataset.recover_environment()
@@ -253,6 +309,7 @@ for _ in range(100):
     obs, rew, terminated, truncated, info = env.step(env.action_space.sample())
     if terminated or truncated:
         env.reset()
+env.close()
 ```
 
 
@@ -301,6 +358,8 @@ minari list local
 ```
 
 ```{eval-rst}
+The output dataset can use a different namespace from the inputs. For example, combining into ``benchmarks/door/all-v0`` creates the local ``benchmarks`` and ``benchmarks/door`` namespaces if they are missing.
+
 :func:`minari.combine_datasets` also accepts datasets returned by :func:`minari.MinariDataset.filter_episodes` or :func:`minari.split_dataset`. In this case, only the selected episodes are copied. Episodes keep their order within each input dataset and receive consecutive IDs in the combined dataset. An empty input dataset contributes no episodes.
 ```
 
@@ -339,6 +398,20 @@ env = DataCollector(env, record_infos=True)
 
 ```{eval-rst}
 In this example, the :class:`minari.DataCollector` wraps the `'CartPole-v1'` environment from Gymnasium. We set ``record_infos=True`` so the wrapper will also collect the returned ``info`` dictionaries to create the dataset. For the full list of arguments, read the :class:`minari.DataCollector` documentation.
+
+.. note::
+   The environment spec is saved with the dataset so that :func:`minari.MinariDataset.recover_environment` can rebuild it later. Include additional wrappers in the local registration with ``gymnasium.register(..., additional_wrappers=...)``. Wrappers that do not inherit from ``gymnasium.utils.RecordConstructorArgs``, such as the ``Monitor`` wrapper from Stable Baselines3, usually cannot be rebuilt, and :class:`minari.DataCollector` warns you if one of them is inside.
+
+   If the wrapper does not change the observations, actions or rewards, apply it outside the collector. Keep a reference to the collector, because ``create_dataset`` must be called on it:
+
+   .. code-block:: python
+
+      collector = DataCollector(gym.make('CartPole-v1'))
+      env = Monitor(collector)
+      # ... step env ...
+      dataset = collector.create_dataset(dataset_id="cartpole/test-v0")
+
+   The changes made by a wrapper outside the collector are not recorded. If the dataset must contain them, keep the wrapper inside, make it inherit from ``RecordConstructorArgs``, and call ``RecordConstructorArgs.__init__`` with its constructor arguments.
 ```
 
 ### Save Dataset

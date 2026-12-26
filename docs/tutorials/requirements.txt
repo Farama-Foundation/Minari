@@ -1,5 +1,5 @@
 matplotlib
-gymnasium-robotics>=1.4.0
+gymnasium-robotics>=1.4.3
 gymnasium>=1.0.0
 minigrid>=2.2.0
 rl_zoo3>=2.0.0

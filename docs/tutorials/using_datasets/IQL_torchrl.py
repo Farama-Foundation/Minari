@@ -91,7 +91,7 @@ from torchrl.envs import DoubleToFloat, TransformedEnv
 # We will be using the ``AdroitHandPen`` environment from `Gymnasium-Robotics <https://robotics.farama.org/envs/adroit_hand/adroit_pen/>`_. TorchRL is designed to be agnostic to different frameworks, so instead of working with a Gymnasium environment directly we load it using the ``GymEnv`` wrapper:
 
 # %%
-env_id = "AdroitHandPen-v1"
+env_id = "AdroitHandPen-v2"
 example_env = GymEnv(env_id, from_pixels=True, pixels_only=False)
 example_env.set_seed(seed)
 
