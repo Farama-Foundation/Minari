@@ -1,5 +1,7 @@
 # Medium
 
+![Replay of recorded episodes in medium-v0](datasets/mujoco/humanoidstandup/medium-v0.gif)
+
 ## Description
 
 The data is collected from the [HumanoidStandup](https://gymnasium.farama.org/environments/mujoco/humanoid_standup/) environment. The Agent was trained with [Stable Baselines 3](https://stable-baselines3.readthedocs.io/en/master/)’s implementation of `SAC` for $10 \\cdot 10^6$ steps, without the `cinert`, `cvel`, `qfcr_actuator`, `cfrc_ext` observations. This “medium” policy causes the agent to rise to an unstable position, fall over, and then stand in a knee-high position.

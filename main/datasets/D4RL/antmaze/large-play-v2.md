@@ -1,5 +1,7 @@
 # Large-Play
 
+![Replay of recorded episodes in large-play-v2](datasets/D4RL/antmaze/large-play-v2.gif)
+
 ## Description
 
 The data is collected from the [`AntMaze_Large-v4`](https://robotics.farama.org/envs/maze/ant_maze/) environment. At the beginning of each episode random locations for the goal and agent’s reset are selected. The success rate of all the trajectories is more than 80%, failed trajectories occur because the Ant flips and can’t stand up again. As in `v1` the reward is sparse, but the data is collected with `continuing_task=False`: the episode terminates as soon as the Ant reaches the goal, so the reward can be collected only once and the maximum return of an episode is 1. The Ant reaches the goals by following a set of waypoints using a goal-reaching policy trained using SAC.

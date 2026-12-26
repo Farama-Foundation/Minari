@@ -1,5 +1,7 @@
 # Expert
 
+![Replay of recorded episodes in expert-v0](datasets/mujoco/pusher/expert-v0.gif)
+
 ## Description
 
 The data is collected from the [Pusher](https://gymnasium.farama.org/environments/mujoco/pusher/) environment. The Agent was trained with [Stable Baselines 3](https://stable-baselines3.readthedocs.io/en/master/)’s implementation of `SAC` for $10 \\cdot 10^6$ steps. This “expert” policy is able to push the object to the goal always and quickly.

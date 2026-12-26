@@ -1,5 +1,7 @@
 # Optimal-Fullobs
 
+![Replay of recorded episodes in optimal-fullobs-v0](datasets/minigrid/BabyAI-OneRoomS8/optimal-fullobs-v0.gif)
+
 ## Description
 
 The dataset was generated using the expert bot from the BabyAI original repository and adapted to the latest version of the environment. The bot is a hard-coded planner, which solves all the tasks optimally.
@@ -37,7 +39,7 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                                       |
 |---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | BabyAI-OneRoomS8-v0                                                                                                                                                   |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (8, 8, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f9eccfb79c0>, None))` |
+| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (8, 8, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7fc376daf920>, None))` |
 | Action Space        | `Discrete(7)`                                                                                                                                                         |
 | entry_point         | `minigrid.envs.babyai:OneRoomS8`                                                                                                                                      |
 | max_episode_steps   | None                                                                                                                                                                  |

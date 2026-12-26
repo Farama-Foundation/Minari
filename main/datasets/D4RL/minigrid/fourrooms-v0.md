@@ -1,5 +1,7 @@
 # Fourrooms
 
+![Replay of recorded episodes in fourrooms-v0](datasets/D4RL/minigrid/fourrooms-v0.gif)
+
 ## Description
 
 This dataset was generated using an expert policy with full observability that goes straight to the goal.
@@ -36,7 +38,7 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                                 |
 |---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | MiniGrid-FourRooms-v0                                                                                                                                           |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (7, 7, 3), uint8), 'mission': MissionSpace(<function FourRoomsEnv._gen_mission at 0x7f24eb3811c0>, None))` |
+| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (7, 7, 3), uint8), 'mission': MissionSpace(<function FourRoomsEnv._gen_mission at 0x7f14c2f39120>, None))` |
 | Action Space        | `Discrete(7)`                                                                                                                                                   |
 | entry_point         | `minigrid.envs:FourRoomsEnv`                                                                                                                                    |
 | max_episode_steps   | None                                                                                                                                                            |

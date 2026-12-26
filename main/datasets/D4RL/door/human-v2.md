@@ -1,5 +1,7 @@
 # Human
 
+![Replay of recorded episodes in human-v2](datasets/D4RL/door/human-v2.gif)
+
 ## Description
 
 25 human demonstrations provided in the [DAPG](https://github.com/aravindr93/hand_dapg) repository. The environment used to collect the dataset is [`AdroitHandDoor-v1`](https://robotics.farama.org/envs/adroit_hand/adroit_door/).
