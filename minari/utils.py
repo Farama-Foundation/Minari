@@ -525,25 +525,45 @@ def create_dataset_from_buffers(
 
 
 def get_normalized_score(dataset: MinariDataset, returns: np.ndarray) -> np.ndarray:
-    r"""Normalize undiscounted return of an episode.
+    r"""Normalize undiscounted episode returns using the dataset's reference scores.
 
-    This function was originally provided in the `D4RL repository <https://github.com/Farama-Foundation/D4RL/blob/71a9549f2091accff93eeff68f1f3ab2c0e0a288/d4rl/offline_env.py#L71>`_.
-    The computed normalized episode return (normalized score) facilitates the comparison of algorithm performance across different tasks. The returned normalized score will be in a range between 0 and 1.
-    Where 0 corresponds to the minimum reference score calculated as the average of episode returns collected from a random policy in the environment, and 1 corresponds to a maximum reference score computed as
-    the average of episode returns from an hypothetical expert policy. These two values are stored as optional attributes in a MinariDataset as `ref_min_score` and `ref_max_score` respectively.
-
-    The formula to normalize an episode return is:
+    For distinct reference scores, the minimum maps to 0 and the maximum to 1.
+    Scores are not clipped: a return above the upper reference can score
+    more than 1, and one below the lower reference can score less than 0.
 
     .. math:: normalize\_score = \frac{return - ref\_min\_score}{ref\_max\_score - ref\_min\_score}
 
-    .. warning:: This utility function is under testing and will not be available in every Minari dataset. For now, only the datasets imported from D4RL will contain the `ref_min_score` and `ref_max_score` attributes.
+    Reference scores are optional metadata. They need not be the smallest
+    and largest returns in the dataset. They typically represent the
+    average returns of random and expert policies. When creating a dataset,
+    you can supply custom scores (see :func:`minari.create_dataset_from_buffers`).
+
+    Check that both scores exist and differ to avoid dividing by zero. For a
+    loaded dataset with reference scores of 0 and 100, this example gives
+    scores of 0, 0.5 and 1.2:
+
+    .. code-block:: python
+
+        import minari
+        import numpy as np
+
+        metadata = dataset.storage.metadata
+        low = metadata.get("ref_min_score")
+        high = metadata.get("ref_max_score")
+        if low is not None and high is not None and low != high:
+            scores = minari.get_normalized_score(dataset, np.array([0.0, 50.0, 120.0]))
+
+    This function was originally provided in the `D4RL repository <https://github.com/Farama-Foundation/D4RL/blob/71a9549f2091accff93eeff68f1f3ab2c0e0a288/d4rl/offline_env.py#L71>`_.
 
     Args:
-        dataset (MinariDataset): the MinariDataset with respect to which normalize the score. Must contain the reference score attributes `ref_min_score` and `ref_max_score`.
-        returns (np.ndarray): a single value or array of episode undiscounted returns to normalize.
+        dataset (MinariDataset): Dataset providing the reference scores.
+        returns (np.ndarray): A single undiscounted episode return or an array of returns.
 
     Returns:
-        normalized_scores
+        Normalized scores with the same shape as the input returns.
+
+    Raises:
+        ValueError: If either reference score is missing or set to ``None``.
     """
     ref_min_score = dataset.storage.metadata.get("ref_min_score")
     ref_max_score = dataset.storage.metadata.get("ref_max_score")
