@@ -61,7 +61,7 @@ class ReplayEnv(gym.Env):
         self.state = float(self.np_random.integers(50)) + (options or {}).get("add", 0)
         return self._observation(), {}
 
-    def step(self, action):
+    def step(self, action: dict):
         self.steps += 1
         self.state += 10 + action["a"] + 2 * action["b"][0] + self.drift
         return self._observation(), 0.0, self.steps == 4, False, {}
@@ -80,12 +80,14 @@ def record(monkeypatch, tmp_path):
     def _record(seeds, data_format="hdf5", **kwargs):
         states = []
         env = DataCollector(gym.make(env_id, **kwargs), data_format=data_format)
+        replay_env = env.unwrapped
+        assert isinstance(replay_env, ReplayEnv)
         for seed in seeds:
             env.reset(seed=seed, options={"add": 5})
-            states.append(env.unwrapped.state)
+            states.append(replay_env.state)
             for i in range(4):
                 env.step({"a": i, "b": (i + 1,)})
-                states.append(env.unwrapped.state)
+                states.append(replay_env.state)
         env.create_dataset("example/replay-v0")
         env.close()
         return states

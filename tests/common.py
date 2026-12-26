@@ -218,6 +218,11 @@ class DummyTextEnv(DummyEnv):
         return "者示序袋費欠走立🐝🗓🈸🐿🍯🚆▶️🎧🎇💫", {}
 
 
+def _mixed_tuple(subspaces: tuple[spaces.Space, ...]) -> spaces.Tuple:
+    """Build a Tuple whose subspaces can have different sample types."""
+    return spaces.Tuple(subspaces)
+
+
 class DummyComboEnv(DummyEnv):
     def __init__(self):
         super().__init__()
@@ -228,10 +233,10 @@ class DummyComboEnv(DummyEnv):
             )
         )
 
-        self.observation_space = spaces.Tuple(
+        self.observation_space = _mixed_tuple(
             (
                 spaces.Box(low=2, high=3, dtype=np.float32),
-                spaces.Tuple(
+                _mixed_tuple(
                     (
                         spaces.Box(low=2, high=3, dtype=np.float32),
                         spaces.Dict(
@@ -345,10 +350,10 @@ test_spaces = [
             ),
         )
     ),
-    gym.spaces.Tuple(
+    _mixed_tuple(
         (
             gym.spaces.Box(low=2, high=3, dtype=np.float32),
-            gym.spaces.Tuple(
+            _mixed_tuple(
                 (
                     gym.spaces.Box(low=2, high=3, dtype=np.float32),
                     gym.spaces.Dict(
@@ -383,10 +388,10 @@ unsupported_test_spaces = [
     gym.spaces.Graph(
         gym.spaces.Box(low=-1, high=4, shape=(3,), dtype=np.float32), None
     ),
-    gym.spaces.Tuple(
+    _mixed_tuple(
         (
             gym.spaces.Box(low=2, high=3, dtype=np.float32),
-            gym.spaces.Tuple(
+            _mixed_tuple(
                 (
                     gym.spaces.Box(low=2, high=3, dtype=np.float32),
                     gym.spaces.Dict(

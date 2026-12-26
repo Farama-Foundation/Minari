@@ -56,6 +56,31 @@ def _generate_episode_buffer(
     return buffer
 
 
+def test_add_step_rejects_array_before_mutating_buffer():
+    buffer = EpisodeBuffer(
+        observations=[0, 1],
+        actions=[0],
+        rewards=[1.0],
+        terminations=[False],
+        truncations=np.array([False]),
+    )
+    with pytest.raises(TypeError, match="add_step_data requires lists"):
+        buffer.add_step_data(
+            {
+                "observation": 2,
+                "action": 1,
+                "reward": 2.0,
+                "terminated": True,
+                "truncated": False,
+                "info": {},
+            }
+        )
+    assert buffer.observations == [0, 1]
+    assert buffer.actions == [0]
+    assert buffer.rewards == [1.0]
+    assert buffer.terminations == [False]
+
+
 class CloseCountingEnv(gym.Env):
     closed = 0
 
@@ -155,6 +180,7 @@ def test_dict_space_order_survives_storage_reload(tmp_dataset_dir, data_format):
     reloaded = MinariStorage.read(tmp_dataset_dir)
 
     for restored_space in (reloaded.observation_space, reloaded.action_space):
+        assert isinstance(restored_space, spaces.Dict)
         assert list(restored_space.spaces) == ["z", "a"]
         np.testing.assert_array_equal(
             spaces.flatten(restored_space, observation),
@@ -425,7 +451,9 @@ def test_non_rgb_images_stored_raw(tmp_dataset_dir, data_format, channels):
     storage.update_episodes(episodes)
 
     storage_ep = next(iter(storage.get_episodes([0])))
-    assert np.array_equal(storage_ep["observations"], episodes[0].observations)
+    assert np.array_equal(
+        storage_ep["observations"], np.asarray(episodes[0].observations)
+    )
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
