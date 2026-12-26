@@ -236,6 +236,56 @@ def test_dict_space_order_survives_episode_read(tmp_dataset_dir, data_format):
     _assert_key_order(episode["actions"], action_space)
 
 
+_FIELD = spaces.Box(-1, 1, shape=(1,))
+
+
+@pytest.mark.parametrize(
+    "declared_space, stored_space, message",
+    [
+        pytest.param(
+            spaces.Dict({"xyz": _FIELD}),
+            spaces.Dict({"xyz": _FIELD, "extra": _FIELD}),
+            r"observations do not match the Dict space: missing \[\], unexpected \['extra'\]",
+            id="unexpected",
+        ),
+        pytest.param(
+            spaces.Dict({"xyz": _FIELD, "extra": _FIELD}),
+            spaces.Dict({"xyz": _FIELD}),
+            r"observations do not match the Dict space: missing \['extra'\], unexpected \[\]",
+            id="missing",
+        ),
+        pytest.param(
+            spaces.Dict({"outer": spaces.Dict({"xyz": _FIELD})}),
+            spaces.Dict({"outer": spaces.Dict({"xyz": _FIELD, "extra": _FIELD})}),
+            r"outer do not match the Dict space: missing \[\], unexpected \['extra'\]",
+            id="nested_unexpected",
+        ),
+        pytest.param(
+            spaces.Dict({"outer": spaces.Dict({"xyz": _FIELD, "extra": _FIELD})}),
+            spaces.Dict({"outer": spaces.Dict({"xyz": _FIELD})}),
+            r"outer do not match the Dict space: missing \['extra'\], unexpected \[\]",
+            id="nested_missing",
+        ),
+    ],
+)
+def test_hdf5_episode_fields_must_match_dict_space(
+    tmp_dataset_dir, declared_space, stored_space, message
+):
+    action_space = spaces.Discrete(3)
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=declared_space,
+        action_space=action_space,
+        data_format="hdf5",
+    )
+    storage.update_episodes(
+        [_generate_episode_buffer(stored_space, action_space, length=5)]
+    )
+
+    with pytest.raises(ValueError, match=message):
+        next(iter(storage.get_episodes([0])))
+
+
 @pytest.mark.parametrize("data_format", get_storage_keys())
 @pytest.mark.parametrize(
     "observation_space",
