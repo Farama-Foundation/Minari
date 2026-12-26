@@ -9,7 +9,7 @@ PointMaze D4RL dataset
 #
 # Lets start by breaking down the steps to generate these datasets:
 #   1. First we need to create a planner that outputs a trajectory of waypoints that the agent can follow to reach the goal from its initial location in the maze. We will be using
-#      `Q-Value Iteration <https://towardsdatascience.com/fundamental-iterative-methods-of-reinforcement-learning-df8ff078652a>`_ [2] to solve the discrete grid maze, same as in D4RL.
+#      Q-Value Iteration [2] to solve the discrete grid maze, same as in D4RL.
 #   2. Then we also need to generate the actions so that the agent can follow the waypoints of the trajectory. For this purpose D4RL implements a PD controller.
 #   3. Finally, to create the Minari dataset, we will wrap the environment with a :class:`minari.DataCollector` and step through it by generating actions with the path planner and waypoint controller.
 #
@@ -413,4 +413,4 @@ dataset = collector_env.create_dataset(
 # CoRR, vol. abs/2004.07219, 2020, https://arxiv.org/abs/2004.07219..
 #
 # [2] Lambert, Nathan. ‘Fundamental Iterative Methods of Reinforcement Learnin’.
-# Apr 8, 2020, https://towardsdatascience.com/fundamental-iterative-methods-of-reinforcement-learning-df8ff078652a
+# Towards Data Science, Apr 8, 2020.

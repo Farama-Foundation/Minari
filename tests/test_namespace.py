@@ -1,3 +1,5 @@
+import os
+
 import gymnasium as gym
 import pytest
 
@@ -11,6 +13,7 @@ from minari.namespace import (
     get_namespace_metadata,
     list_local_namespaces,
     list_remote_namespaces,
+    namespace_hierarchy,
     update_namespace_metadata,
 )
 from tests.common import (
@@ -61,6 +64,15 @@ def test_create_nested_namespaces():
     create_namespace(namespace, description="my description")
     assert set(list_local_namespaces()) == {parent_namespace, namespace}
     assert get_namespace_metadata(namespace) == {"description": "my description"}
+
+
+def test_namespace_hierarchy(monkeypatch):
+    # Namespaces always use "/" as separator, whatever the OS path separator is.
+    # Simulate Windows so this also runs on Linux/macOS CI.
+    monkeypatch.setattr(os, "sep", "\\")
+    assert list(namespace_hierarchy("a/b/c")) == ["a", "a/b", "a/b/c"]
+    assert list(namespace_hierarchy("a")) == ["a"]
+    assert list(namespace_hierarchy(None)) == []
 
 
 def test_nonexistent_namespaces():
@@ -147,6 +159,16 @@ def test_download_namespace_dataset():
     assert list_local_namespaces() == ["D4RL", "D4RL/kitchen"]
 
 
+def test_download_namespace_dataset_from_remote_path(monkeypatch):
+    kitchen_complete = get_latest_compatible_dataset_id("D4RL/kitchen", "complete")
+    # Any lookup that ignores the dataset's own remote fails on this one.
+    monkeypatch.setenv("MINARI_REMOTE", "unused://remote")
+
+    minari.download_dataset(f"hf://farama-minari/{kitchen_complete}")
+    assert set(minari.list_local_datasets().keys()) == {kitchen_complete}
+    assert list_local_namespaces() == ["D4RL", "D4RL/kitchen"]
+
+
 @pytest.mark.parametrize("namespace", ["D4RL/door", "D4RL/pen"])
 def test_download_namespace_metadata(namespace):
     assert len(list_local_namespaces()) == 0
@@ -167,5 +189,7 @@ def test_download_namespace_metadata(namespace):
     download_namespace_metadata(namespace, overwrite=True)
     assert get_namespace_metadata(namespace) != metadata
 
-    with pytest.raises(ValueError, match="doesn't exist in the remote Farama server."):
+    with pytest.raises(
+        ValueError, match="doesn't exist in the remote 'hf://farama-minari'"
+    ):
         download_namespace_metadata("non_existent_namespace")

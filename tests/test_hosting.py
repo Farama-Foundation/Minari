@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from typing import Iterable, List, Optional
 
 import pytest
@@ -18,6 +19,13 @@ class FakeCloudStorage:
 
     def get_dataset_metadata(self, dataset_id: str) -> dict:
         return {"dataset_id": dataset_id}
+
+
+class MovedCloudStorage(FakeCloudStorage):
+    """Remote whose datasets were created without the `group` namespace."""
+
+    def get_dataset_metadata(self, dataset_id: str) -> dict:
+        return {"dataset_id": dataset_id.removeprefix("group/")}
 
 
 @pytest.fixture
@@ -84,3 +92,49 @@ def test_list_remote_datasets_all_versions(patch_cloud_storage):
     remote_datasets = hosting.list_remote_datasets()
 
     assert set(remote_datasets.keys()) == set(dataset_ids)
+
+
+@pytest.mark.parametrize("latest_version", [True, False])
+def test_list_remote_datasets_uses_hosted_id(monkeypatch, latest_version):
+    """Datasets are listed with the id to download them, not the one in their metadata."""
+    hosted_id = "group/maze/expert-v1"
+    monkeypatch.setattr(
+        hosting, "get_cloud_storage", lambda **_: MovedCloudStorage([hosted_id])
+    )
+
+    remote_datasets = hosting.list_remote_datasets(latest_version=latest_version)
+
+    assert list(remote_datasets) == [hosted_id]
+    assert remote_datasets[hosted_id]["dataset_id"] == hosted_id
+
+
+def test_huggingface_lists_datasets_without_namespace(monkeypatch, tmp_path):
+    """Ids of datasets without a namespace do not include the Hugging Face author."""
+    pytest.importorskip("huggingface_hub")
+    from huggingface_hub.errors import EntryNotFoundError
+
+    from minari.storage.remotes.huggingface import HuggingFaceStorage
+
+    namespace_metadata = tmp_path / "namespace_metadata.json"
+    namespace_metadata.write_text('{"datasets": ["group/maze-v0"]}')
+    files = {
+        ("me/solo-v0", "data/metadata.json"): str(tmp_path / "metadata.json"),
+        ("me/group", "namespace_metadata.json"): str(namespace_metadata),
+    }
+
+    class FakeApi:
+        def list_datasets(self, author, dataset_name=None):
+            for repo_id, _ in files:
+                if dataset_name is None or dataset_name in repo_id:
+                    yield SimpleNamespace(id=repo_id)
+
+        def hf_hub_download(self, repo_id, filename, repo_type):
+            if (repo_id, filename) not in files:
+                raise EntryNotFoundError(f"{repo_id}/{filename}")
+            return files[repo_id, filename]
+
+    storage = HuggingFaceStorage("me")
+    monkeypatch.setattr(storage, "_api", FakeApi())
+
+    assert list(storage.list_datasets()) == ["solo-v0", "group/maze-v0"]
+    assert list(storage.list_datasets(prefix="solo")) == ["solo-v0"]

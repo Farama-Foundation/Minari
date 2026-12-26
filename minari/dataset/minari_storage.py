@@ -12,11 +12,15 @@ import numpy as np
 from gymnasium.envs.registration import EnvSpec
 
 from minari.data_collector.episode_buffer import EpisodeBuffer
+from minari.dataset._env_spec import resolve_env_spec
 from minari.serialization import deserialize_space, serialize_space
 
 
 PathLike = Union[str, os.PathLike]
 METADATA_FILE_NAME = "metadata.json"
+
+# These releases wrote raw images before JPEG became the default in 0.5.3.
+_RAW_IMAGE_VERSIONS = {"0.4.0", "0.4.1", "0.4.2", "0.4.3", "0.5.0", "0.5.1", "0.5.2"}
 
 
 class MinariStorage(ABC):
@@ -35,10 +39,11 @@ class MinariStorage(ABC):
         self._observation_space = observation_space
         self._action_space = action_space
         self._jpeg_encoding = jpeg_encoding
+        self._read_jpeg_encoding: Optional[bool] = jpeg_encoding
 
     @property
     def jpeg_encoding(self) -> bool:
-        """Whether image-space observations and actions are JPEG-encoded on disk."""
+        """Whether new image observations and actions are written as JPEG."""
         return self._jpeg_encoding
 
     @classmethod
@@ -99,20 +104,30 @@ class MinariStorage(ABC):
                 .replace('"autoreset": false, ', "")
             )
             env_spec = EnvSpec.from_json(env_spec_str)
-            env = gym.make(env_spec)
-            if observation_space is None:
-                observation_space = env.observation_space
-            if action_space is None:
-                action_space = env.action_space
+            env = gym.make(resolve_env_spec(env_spec, for_spaces=True))
+            try:
+                if observation_space is None:
+                    observation_space = env.observation_space
+                if action_space is None:
+                    action_space = env.action_space
+            finally:
+                env.close()
 
         from minari.dataset._storages import get_minari_storage  # avoid circular import
 
-        return get_minari_storage(metadata["data_format"])(
+        # Use the release default for writes only. A later writer may have
+        # appended JPEG episodes without changing the dataset version.
+        default_jpeg = metadata.get("minari_version") not in _RAW_IMAGE_VERSIONS
+        storage = get_minari_storage(metadata["data_format"])(
             pathlib.Path(data_path),
             observation_space,
             action_space,
-            jpeg_encoding=bool(metadata.get("jpeg_encoding", True)),
+            jpeg_encoding=bool(metadata.get("jpeg_encoding", default_jpeg)),
         )
+        if "jpeg_encoding" not in metadata:
+            # Legacy datasets can mix encodings. Infer each field on read.
+            storage._read_jpeg_encoding = None
+        return storage
 
     @classmethod
     def new(
@@ -167,10 +182,13 @@ class MinariStorage(ABC):
         if observation_space is None or action_space is None:
             assert env_spec is not None
             env = gym.make(env_spec)
-            if observation_space is None:
-                observation_space = env.observation_space
-            if action_space is None:
-                action_space = env.action_space
+            try:
+                if observation_space is None:
+                    observation_space = env.observation_space
+                if action_space is None:
+                    action_space = env.action_space
+            finally:
+                env.close()
 
         metadata: Dict[str, Any] = {
             "total_episodes": 0,
@@ -329,16 +347,28 @@ class MinariStorage(ABC):
         """
         ...
 
-    def update_from_storage(self, storage: MinariStorage):
+    def update_from_storage(
+        self, storage: MinariStorage, episode_indices: Optional[Iterable[int]] = None
+    ):
         """Update the dataset using another MinariStorage.
 
         Args:
             storage (MinariStorage): the other MinariStorage from which the data will be taken
+            episode_indices (Iterable[int], optional): episode indices to copy, in order.
+                If not specified, all episodes are copied.
         """
-        for episode in storage.get_episodes(range(storage.total_episodes)):
-            episode_buffer = EpisodeBuffer(
+        if episode_indices is None:
+            episode_indices = range(storage.total_episodes)
+        else:
+            # Storage backends may iterate over the indices more than once.
+            episode_indices = list(episode_indices)
+        # Only the reset seed and options are copied from the episode metadata.
+        # Other keys added with `update_episode_metadata` are not copied.
+        episodes = (
+            EpisodeBuffer(
                 id=None,
-                seed=episode.get("seed"),
+                seed=metadata.get("seed"),
+                options=metadata.get("options"),
                 observations=episode["observations"],
                 actions=episode["actions"],
                 rewards=episode["rewards"],
@@ -346,7 +376,14 @@ class MinariStorage(ABC):
                 truncations=episode["truncations"],
                 infos=episode.get("infos"),
             )
-            self.update_episodes([episode_buffer])
+            for episode, metadata in zip(
+                storage.get_episodes(episode_indices),
+                storage.get_episode_metadata(episode_indices),
+                strict=True,
+            )
+        )
+        # Initialize the destination storage even when no episodes are selected.
+        self.update_episodes(episodes)
 
         author1 = self.metadata.get("author", set())
         author2 = storage.metadata.get("author", set())
@@ -370,7 +407,7 @@ class MinariStorage(ABC):
         datasize = 0
         if self.data_path.exists():
             for filename in self.data_path.glob("**/*"):
-                st_size = self.data_path.joinpath(filename).stat().st_size
+                st_size = filename.stat().st_size
                 datasize += st_size / 1000000
 
         return np.round(datasize, 1)
@@ -410,7 +447,8 @@ def _json_converter(obj: Any):
 def is_image_space(space: gym.Space) -> bool:
     return (
         isinstance(space, gym.spaces.Box)
-        and len(space.shape) in {2, 3}
+        # JPEG holds grayscale (H, W) or RGB (H, W, 3) images only
+        and (len(space.shape) == 2 or (len(space.shape) == 3 and space.shape[2] == 3))
         and space.shape[0] >= 32  # we don't consider images if smaller, e.g. minigrid
         and space.shape[1] >= 32
         and space.dtype == np.uint8

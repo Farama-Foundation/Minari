@@ -9,6 +9,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from minari.storage import get_dataset_path
 from minari.storage.hosting import get_cloud_storage
 from minari.storage.local import list_non_hidden_dirs
+from minari.storage.remotes import DEFAULT_REMOTE
 
 
 NAMESPACE_REGEX = re.compile(r"[-_\w][-_\w/]*[-_\w]+")
@@ -148,12 +149,11 @@ def list_local_namespaces() -> List[str]:
     datasets_path = get_dataset_path()
     namespaces = []
 
-    def recurse_directories(base_path: Path, namespace):
-        parent_dir = base_path.joinpath(namespace)
+    def recurse_directories(base_path: Path, namespace: str):
+        parent_dir = base_path / namespace
         for dir_name in list_non_hidden_dirs(parent_dir):
-            dir_path = os.path.join(parent_dir, dir_name)
-            namespaced_dir_name = os.path.join(namespace, dir_name)
-            dir_contents = os.listdir(dir_path)
+            namespaced_dir_name = Path(namespace, dir_name).as_posix()
+            dir_contents = os.listdir(parent_dir / dir_name)
 
             if NAMESPACE_METADATA_FILENAME in dir_contents:
                 namespaces.append(namespaced_dir_name)
@@ -167,20 +167,26 @@ def list_local_namespaces() -> List[str]:
     return sorted(namespaces)
 
 
-def list_remote_namespaces() -> List[str]:
+def list_remote_namespaces(remote_path: Optional[str] = None) -> List[str]:
     """Get the names of the namespaces in the remote server.
 
     Note: The namespace API is an experimental feature and may change in future releases.
 
+    Args:
+        remote_path (str, optional): the remote to list, for example ``hf://user``. Defaults to
+            the ``MINARI_REMOTE`` environment variable, or the Farama server if it is unset.
+
     Returns:
        List[str]: names of all remote namespaces.
     """
-    cloud_storage = get_cloud_storage()
+    cloud_storage = get_cloud_storage(remote_path=remote_path)
     remote_namespaces = cloud_storage.list_namespaces()
     return list(remote_namespaces)
 
 
-def download_namespace_metadata(namespace: str, overwrite: bool = False) -> None:
+def download_namespace_metadata(
+    namespace: str, overwrite: bool = False, remote_path: Optional[str] = None
+) -> None:
     """Download remote namespace to local database.
 
     Note: The namespace API is an experimental feature and may change in future releases.
@@ -188,6 +194,8 @@ def download_namespace_metadata(namespace: str, overwrite: bool = False) -> None
     Args:
         namespace (str): identifier for the remote namespace.
         overwrite (bool): whether to overwrite existing local metadata. Defaults to False.
+        remote_path (str, optional): the remote to download from, for example ``hf://user``.
+            Defaults to the ``MINARI_REMOTE`` environment variable, or the Farama server if it is unset.
     """
     validate_namespace(namespace)
     if not overwrite and namespace in list_local_namespaces():
@@ -196,12 +204,14 @@ def download_namespace_metadata(namespace: str, overwrite: bool = False) -> None
             UserWarning,
         )
         return
-    if namespace not in list_remote_namespaces():
+    if remote_path is None:
+        remote_path = os.getenv("MINARI_REMOTE", DEFAULT_REMOTE)
+    if namespace not in list_remote_namespaces(remote_path=remote_path):
         raise ValueError(
-            f"The namespace '{namespace}' doesn't exist in the remote Farama server."
+            f"The namespace '{namespace}' doesn't exist in the remote '{remote_path}'."
         )
 
-    cloud_storage = get_cloud_storage()
+    cloud_storage = get_cloud_storage(remote_path=remote_path)
     data_path = get_dataset_path()
     (data_path / namespace).mkdir(parents=True, exist_ok=True)
     cloud_storage.download_namespace_metadata(namespace, data_path)
@@ -253,9 +263,9 @@ def namespace_hierarchy(namespace: Optional[str]) -> Iterable[str]:
     if namespace is None:
         return []
 
-    namespace_parts = namespace.split(os.sep)
+    namespace_parts = namespace.split("/")
     for i in range(len(namespace_parts)):
-        yield os.path.join(*namespace_parts[: i + 1])
+        yield "/".join(namespace_parts[: i + 1])
 
 
 def validate_namespace(namespace: Optional[str]) -> None:
