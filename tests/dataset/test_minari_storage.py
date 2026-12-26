@@ -753,3 +753,255 @@ def test_ragged_object_array_info_rejected_on_write(tmp_path, data_format):
     with pytest.raises(ValueError, match="ragged"):
         storage.update_episodes([buffer])
     assert storage.total_episodes == 0
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_update_episodes_appends_to_existing_episode(tmp_path, data_format):
+    """Appending with a stored episode id keeps earlier steps and accumulates total_steps."""
+    box = spaces.Box(-10, 10, (1,), np.float32)
+    storage = MinariStorage.new(tmp_path / "dataset", box, box, data_format=data_format)
+
+    def make_buffer(
+        observations, actions, rewards, terminations, truncations, **kwargs
+    ):
+        return EpisodeBuffer(
+            observations=np.array(observations, dtype=np.float32).reshape(-1, 1),
+            actions=np.array(actions, dtype=np.float32).reshape(-1, 1),
+            rewards=np.array(rewards, dtype=np.float64),
+            terminations=np.array(terminations, dtype=np.bool_),
+            truncations=np.array(truncations, dtype=np.bool_),
+            **kwargs,
+        )
+
+    storage.update_episodes(
+        [
+            make_buffer(
+                [0, 1, 2, 3],
+                [10, 11, 12],
+                [1.0, 2.0, 3.0],
+                [False, False, False],
+                [False, False, False],
+                seed=7,
+                options={"mode": "train"},
+            ),
+            make_buffer(
+                [9, 10],
+                [99],
+                [9.0],
+                [True],
+                [False],
+            ),
+        ]
+    )
+
+    storage.update_episodes(
+        [
+            make_buffer(
+                [4, 5],
+                [13, 14],
+                [4.0, 5.0],
+                [False, False],
+                [False, False],
+                id=0,
+            ),
+            make_buffer(
+                [6],
+                [15],
+                [6.0],
+                [True],
+                [False],
+                id=0,
+            ),
+        ]
+    )
+
+    assert storage.total_episodes == 2
+    assert storage.total_steps == 7
+
+    ep0, ep1 = list(storage.get_episodes([0, 1]))
+    np.testing.assert_array_equal(
+        ep0["observations"].reshape(-1), [0, 1, 2, 3, 4, 5, 6]
+    )
+    np.testing.assert_array_equal(ep0["actions"].reshape(-1), [10, 11, 12, 13, 14, 15])
+    np.testing.assert_array_equal(ep0["rewards"], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    np.testing.assert_array_equal(
+        ep0["terminations"], [False, False, False, False, False, True]
+    )
+    np.testing.assert_array_equal(ep0["truncations"], [False] * 6)
+    np.testing.assert_array_equal(ep1["rewards"], [9.0])
+
+    meta0, meta1 = list(storage.get_episode_metadata([0, 1]))
+    assert int(meta0["total_steps"]) == 6
+    assert meta0["seed"] == 7
+    assert meta0["options"] == {"mode": "train"}
+    assert int(meta1["total_steps"]) == 1
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_update_episodes_append_with_infos_and_structured_spaces(tmp_path, data_format):
+    """Appending works with Dict/Tuple/Text spaces and nested infos."""
+    obs_space = spaces.Dict(
+        {
+            "vec": spaces.Box(-1, 1, shape=(2,), dtype=np.float32),
+            "label": spaces.Text(max_length=8),
+        }
+    )
+    act_space = spaces.Tuple((spaces.Discrete(3), spaces.Box(-1, 1, shape=(1,))))
+    storage = MinariStorage.new(
+        tmp_path / "dataset", obs_space, act_space, data_format=data_format
+    )
+
+    first = EpisodeBuffer(
+        observations={
+            "vec": np.array([[0.0, 1.0], [2.0, 3.0], [4.0, 5.0]], dtype=np.float32),
+            "label": ["a", "b", "c"],
+        },
+        actions=(
+            np.array([0, 1]),
+            np.array([[0.1], [0.2]], dtype=np.float32),
+        ),
+        rewards=np.array([1.0, 2.0], dtype=np.float32),
+        terminations=np.array([False, False]),
+        truncations=np.array([False, False]),
+        infos={
+            "step": np.array([0, 1, 2]),
+            "nested": {"mat": np.arange(12, dtype=np.float32).reshape(3, 2, 2)},
+        },
+    )
+    second = EpisodeBuffer(
+        id=0,
+        observations={
+            "vec": np.array([[6.0, 7.0], [8.0, 9.0]], dtype=np.float32),
+            "label": ["d", "e"],
+        },
+        actions=(
+            np.array([2, 0]),
+            np.array([[0.3], [0.4]], dtype=np.float32),
+        ),
+        rewards=np.array([3.0, 4.0], dtype=np.float64),
+        terminations=np.array([False, True]),
+        truncations=np.array([False, False]),
+        infos={
+            "step": np.array([3, 4]),
+            "nested": {"mat": np.arange(12, 20, dtype=np.float32).reshape(2, 2, 2)},
+        },
+    )
+
+    storage.update_episodes([first])
+    storage.update_episodes([second])
+
+    ep = next(iter(storage.get_episodes([0])))
+    meta = next(iter(storage.get_episode_metadata([0])))
+    assert int(meta["total_steps"]) == 4
+    assert storage.total_steps == 4
+    assert ep["observations"]["label"] == ["a", "b", "c", "d", "e"]
+    np.testing.assert_array_equal(ep["actions"][0], [0, 1, 2, 0])
+    np.testing.assert_allclose(ep["rewards"], [1.0, 2.0, 3.0, 4.0])
+    np.testing.assert_array_equal(ep["infos"]["step"], [0, 1, 2, 3, 4])
+    np.testing.assert_array_equal(
+        ep["infos"]["nested"]["mat"],
+        np.arange(20, dtype=np.float32).reshape(5, 2, 2),
+    )
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize("jpeg_encoding", [True, False])
+def test_update_episodes_append_image_observations(
+    tmp_path, data_format, jpeg_encoding
+):
+    """Appending works for image observations with and without JPEG encoding."""
+    obs_space = spaces.Box(0, 255, shape=(64, 64, 3), dtype=np.uint8)
+    act_space = spaces.Discrete(2)
+    storage = MinariStorage.new(
+        tmp_path / "dataset",
+        obs_space,
+        act_space,
+        data_format=data_format,
+        jpeg_encoding=jpeg_encoding,
+    )
+
+    first_obs = np.zeros((3, 64, 64, 3), dtype=np.uint8)
+    second_obs = np.full((2, 64, 64, 3), 255, dtype=np.uint8)
+    storage.update_episodes(
+        [
+            EpisodeBuffer(
+                observations=first_obs,
+                actions=np.array([0, 1]),
+                rewards=np.array([1.0, 2.0]),
+                terminations=np.array([False, False]),
+                truncations=np.array([False, False]),
+            )
+        ]
+    )
+    storage.update_episodes(
+        [
+            EpisodeBuffer(
+                id=0,
+                observations=second_obs,
+                actions=np.array([1, 0]),
+                rewards=np.array([3.0, 4.0]),
+                terminations=np.array([False, True]),
+                truncations=np.array([False, False]),
+            )
+        ]
+    )
+
+    ep = next(iter(storage.get_episodes([0])))
+    meta = next(iter(storage.get_episode_metadata([0])))
+    assert int(meta["total_steps"]) == 4
+    assert ep["observations"].shape == (5, 64, 64, 3)
+    np.testing.assert_array_equal(ep["rewards"], [1.0, 2.0, 3.0, 4.0])
+    if not jpeg_encoding:
+        np.testing.assert_array_equal(
+            ep["observations"], np.concatenate([first_obs, second_obs], axis=0)
+        )
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize("stored_has_infos", [True, False])
+def test_update_episodes_append_rejects_infos_mismatch(
+    tmp_path, data_format, stored_has_infos
+):
+    """Appending raises, and keeps the stored episode, if only one side has infos."""
+    box = spaces.Box(-10, 10, (1,), np.float32)
+    storage = MinariStorage.new(tmp_path / "dataset", box, box, data_format=data_format)
+
+    def make_buffer(num_obs, num_steps, has_infos, **kwargs):
+        return EpisodeBuffer(
+            observations=np.zeros((num_obs, 1), dtype=np.float32),
+            actions=np.zeros((num_steps, 1), dtype=np.float32),
+            rewards=np.zeros(num_steps),
+            terminations=np.zeros(num_steps, dtype=np.bool_),
+            truncations=np.zeros(num_steps, dtype=np.bool_),
+            infos={"step": np.arange(num_obs)} if has_infos else None,
+            **kwargs,
+        )
+
+    storage.update_episodes([make_buffer(4, 3, stored_has_infos)])
+    with pytest.raises(ValueError, match="infos must be in both"):
+        storage.update_episodes([make_buffer(2, 2, not stored_has_infos, id=0)])
+
+    assert storage.total_steps == 3
+    assert len(next(iter(storage.get_episodes([0])))["rewards"]) == 3
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_update_episodes_append_with_empty_infos(tmp_path, data_format):
+    """Empty infos count as no infos when appending."""
+    box = spaces.Box(-10, 10, (1,), np.float32)
+    storage = MinariStorage.new(tmp_path / "dataset", box, box, data_format=data_format)
+    for episode_id, num_obs, infos in [(None, 3, {}), (0, 2, {}), (0, 2, None)]:
+        storage.update_episodes(
+            [
+                EpisodeBuffer(
+                    id=episode_id,
+                    observations=np.zeros((num_obs, 1), dtype=np.float32),
+                    actions=np.zeros((2, 1), dtype=np.float32),
+                    rewards=np.zeros(2),
+                    terminations=np.zeros(2, dtype=np.bool_),
+                    truncations=np.zeros(2, dtype=np.bool_),
+                    infos=infos,
+                )
+            ]
+        )
+    assert len(next(iter(storage.get_episodes([0])))["rewards"]) == 6

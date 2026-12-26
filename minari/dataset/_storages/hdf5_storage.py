@@ -165,6 +165,14 @@ class HDF5Storage(MinariStorage):
                 assert (
                     episode_id <= total_episodes
                 ), "Invalid episode id; ids must be sequential."
+                if episode_id < total_episodes:
+                    # Empty infos are stored as an empty group.
+                    stored_infos = file[f"episode_{episode_id}"].get("infos", {})
+                    if (len(stored_infos) > 0) != bool(eps_buff.infos):
+                        raise ValueError(
+                            f"Cannot append to episode {episode_id}: infos must be in "
+                            "both the stored episode and the new data, or in neither."
+                        )
                 episode_group = _get_from_h5py(file, f"episode_{episode_id}")
                 episode_group.attrs["id"] = episode_id
                 if eps_buff.seed is not None:
@@ -176,7 +184,9 @@ class HDF5Storage(MinariStorage):
                     episode_group.attrs.update(flatten_option)
 
                 episode_steps = len(eps_buff.rewards)
-                episode_group.attrs["total_steps"] = episode_steps
+                episode_group.attrs["total_steps"] = (
+                    int(episode_group.attrs.get("total_steps", 0)) + episode_steps
+                )
                 additional_steps += episode_steps
 
                 dict_buffer = {
@@ -224,6 +234,8 @@ def _add_episode_to_group(
 ):
     # TODO: simplify
     for key, data in episode_buffer.items():
+        if data is None:
+            continue
         space = spaces.get(key) if spaces is not None else None
         if isinstance(data, dict):
             subspaces: Optional[Dict[str, gym.Space]] = None
@@ -250,19 +262,24 @@ def _add_episode_to_group(
             _add_episode_to_group(dict_data, episode_group_to_clear)
         # leaf data
         elif isinstance(space, gym.Space) and is_image_space(space):
-            data = [encode_frame(f) for f in data]
+            frames = [encode_frame(f) for f in data]
+            if key in episode_group:
+                stored = episode_group[key]
+                assert isinstance(stored, h5py.Dataset)
+                # JPEG datasets have a fixed size, so replace instead of resize.
+                frames = [*stored[()], *frames]
+                del episode_group[key]
             dt = None
-            if any(f.shape != data[0].shape for f in data):
+            if any(f.shape != frames[0].shape for f in frames):
                 dt = h5py.vlen_dtype(np.uint8)
-            episode_group.create_dataset(key, data=data, dtype=dt, chunks=True)
+            episode_group.create_dataset(key, data=frames, dtype=dt, chunks=True)
         elif key in episode_group:
             dataset = episode_group[key]
             assert isinstance(dataset, h5py.Dataset)
             dataset.resize((dataset.shape[0] + len(data), *dataset.shape[1:]))
             dataset[-len(data) :] = data
         elif not isinstance(data, Iterable):
-            if data is not None:
-                episode_group.create_dataset(key, data=data)
+            episode_group.create_dataset(key, data=data)
         else:
             dtype = None
             if all(map(lambda elem: isinstance(elem, str), data)):
