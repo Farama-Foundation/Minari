@@ -39,7 +39,7 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                                         |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | BabyAI-OpenDoorsOrderN2-v0                                                                                                                                              |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (16, 16, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7fc692327600>, None))` |
+| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (16, 16, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f6c34bb3560>, None))` |
 | Action Space        | `Discrete(7)`                                                                                                                                                           |
 | entry_point         | `minigrid.envs.babyai:OpenDoorsOrder`                                                                                                                                   |
 | max_episode_steps   | None                                                                                                                                                                    |

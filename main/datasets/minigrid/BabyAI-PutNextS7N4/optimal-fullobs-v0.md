@@ -39,7 +39,7 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                                        |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | BabyAI-PutNextS7N4-v0                                                                                                                                                  |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (13, 7, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f6e00597880>, None))` |
+| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (13, 7, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f2e815b37e0>, None))` |
 | Action Space        | `Discrete(7)`                                                                                                                                                          |
 | entry_point         | `minigrid.envs.babyai:PutNext`                                                                                                                                         |
 | max_episode_steps   | None                                                                                                                                                                   |

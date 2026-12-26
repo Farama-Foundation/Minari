@@ -39,7 +39,7 @@ env  = dataset.recover_environment()
 |                     |                                                                                                                                                                         |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ID                  | BabyAI-FindObjS7-v0                                                                                                                                                     |
-| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (19, 19, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7f7ff0baf920>, None))` |
+| Observation Space   | `Dict('direction': Discrete(4), 'image': Box(0, 255, (19, 19, 3), uint8), 'mission': MissionSpace(<function BabyAIMissionSpace._gen_mission at 0x7fc53e9b3880>, None))` |
 | Action Space        | `Discrete(7)`                                                                                                                                                           |
 | entry_point         | `minigrid.envs.babyai:FindObjS5`                                                                                                                                        |
 | max_episode_steps   | None                                                                                                                                                                    |
