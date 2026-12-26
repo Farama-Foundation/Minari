@@ -1,3 +1,6 @@
+from dataclasses import replace
+
+import gymnasium as gym
 import numpy as np
 import pytest
 
@@ -8,7 +11,16 @@ pytest.importorskip("d3rlpy")
 from d3rlpy.datasets import get_minari  # noqa: E402
 
 
-def test_d3rlpy():
+def test_d3rlpy(monkeypatch):
+    import gymnasium_robotics
+
+    # The recording predates the v2 reward change. Use the installed door
+    # implementation to compare spaces and recorded transitions, not live rewards.
+    gym.register_envs(gymnasium_robotics)
+    if "AdroitHandDoor-v1" not in gym.registry:
+        door = replace(gym.spec("AdroitHandDoor-v2"), id="AdroitHandDoor-v1")
+        monkeypatch.setitem(gym.registry, door.id, door)
+
     dataset_name = "D4RL/door/human-v2"
     minari_dataset = minari.load_dataset(dataset_name, download=True)
     dataset, env = get_minari(dataset_name)
