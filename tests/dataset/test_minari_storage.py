@@ -714,6 +714,34 @@ def test_scalar_and_1d_ndarray_infos_round_trip_and_copy(tmp_path, data_format):
     np.testing.assert_equal(copied_ep["infos"], expected_infos)
 
 
+def test_arrow_decode_sliced_fixed_size_list():
+    import pyarrow as pa
+
+    from minari.dataset._storages.arrow_storage import _decode_space
+
+    space = spaces.Box(0, 20, shape=(2, 2), dtype=np.float32)
+    source = np.arange(16, dtype=np.float32)
+    values = pa.FixedSizeListArray.from_arrays(source, 4)
+
+    decoded = _decode_space(space, values[1:-1])
+
+    assert isinstance(decoded, np.ndarray)
+    np.testing.assert_array_equal(decoded, source[4:12].reshape(2, 2, 2), strict=True)
+    np.copyto(decoded, 0)
+    assert values[1].as_py() == [4, 5, 6, 7]
+
+
+@pytest.mark.parametrize("rows", [[], [[1, 2], None, [3, 4]]])
+def test_arrow_decode_rejects_empty_or_missing_rows(rows):
+    import pyarrow as pa
+
+    from minari.dataset._storages.arrow_storage import _decode_space
+
+    values = pa.array(rows, type=pa.list_(pa.float32(), 2))
+    with pytest.raises(ValueError):
+        _decode_space(spaces.Box(0, 5, shape=(2,)), values)
+
+
 def test_arrow_decode_info_empty_shape_metadata():
     """Decode legacy Arrow info columns stored with empty shape metadata."""
     import pyarrow as pa
