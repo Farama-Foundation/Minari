@@ -556,10 +556,53 @@ def get_normalized_score(dataset: MinariDataset, returns: np.ndarray) -> np.ndar
     return (returns - ref_min_score) / (ref_max_score - ref_min_score)
 
 
+def _wrapper_entry_points(env_spec: EnvSpec) -> List[Optional[str]]:
+    entry_points = []
+    for wrapper in env_spec.additional_wrappers:
+        if isinstance(wrapper, dict):
+            entry_points.append(wrapper.get("entry_point", wrapper.get("wrapper")))
+        else:
+            entry_points.append(getattr(wrapper, "entry_point", None))
+    return entry_points
+
+
+def validate_env_spec(env_spec: EnvSpec) -> None:
+    """Check that an environment spec read from dataset metadata matches Gymnasium's registry.
+
+    Dataset metadata can come from untrusted sources and ``gym.make`` imports and calls the
+    entry point stored in the spec. Reject specs whose entry points differ from the registered
+    environment, and specs for environments that are not registered.
+    """
+    try:
+        registered_spec = gym.spec(env_spec.id)
+    except Exception as e:
+        raise ValueError(
+            f"Environment spec `{env_spec.id}` is not registered in Gymnasium. Register the "
+            "environment before loading a dataset that references it."
+        ) from e
+    if env_spec.entry_point != registered_spec.entry_point:
+        raise ValueError(
+            f"Environment spec `{env_spec.id}` has entry point `{env_spec.entry_point}`, which "
+            f"differs from the registered entry point `{registered_spec.entry_point}`."
+        )
+    if _wrapper_entry_points(env_spec) != _wrapper_entry_points(registered_spec):
+        raise ValueError(
+            f"Environment spec `{env_spec.id}` has additional wrappers that differ from the "
+            "registered environment."
+        )
+    if env_spec.vector_entry_point != registered_spec.vector_entry_point:
+        raise ValueError(
+            f"Environment spec `{env_spec.id}` has vector entry point "
+            f"`{env_spec.vector_entry_point}`, which differs from the registered vector entry "
+            f"point `{registered_spec.vector_entry_point}`."
+        )
+
+
 def get_env_spec_dict(env_spec: EnvSpec) -> Dict[str, str]:
     """Create dict of the environment specs, including observation and action space."""
     env: Optional[gym.Env] = None
     try:
+        validate_env_spec(env_spec)
         env = new_env = gym.make(env_spec)
         action_space_table = new_env.action_space.__repr__().replace("\n", "")
         observation_space_table = new_env.observation_space.__repr__().replace("\n", "")

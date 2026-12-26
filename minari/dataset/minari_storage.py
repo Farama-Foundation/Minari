@@ -99,6 +99,9 @@ class MinariStorage(ABC):
                 .replace('"autoreset": false, ', "")
             )
             env_spec = EnvSpec.from_json(env_spec_str)
+            from minari.utils import validate_env_spec  # avoid circular import
+
+            validate_env_spec(env_spec)
             env = gym.make(env_spec)
             try:
                 if observation_space is None:
