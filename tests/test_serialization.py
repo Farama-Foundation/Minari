@@ -94,7 +94,9 @@ def test_multi_discrete_without_start(monkeypatch, to_string):
     metadata = serialize_space(space, to_string=to_string)
     reconstructed = deserialize_space(metadata)
 
-    assert serialize_space(space, to_string=False)["start"] == [[0, 0], [0, 0]]
+    if not to_string:
+        assert isinstance(metadata, dict)
+        assert metadata["start"] == [[0, 0], [0, 0]]
     assert isinstance(reconstructed, spaces.MultiDiscrete)
     np.testing.assert_array_equal(reconstructed.nvec, space.nvec)
     assert reconstructed.dtype == space.dtype
