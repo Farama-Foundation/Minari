@@ -313,6 +313,11 @@ def _encode_space(
     elif jpeg_encoding and is_image_space(space):
         jpeg_bytes = []
         for frame in values:
+            # NumPy can silently broadcast a single row across the frame on read.
+            if frame.shape != space.shape:
+                raise ValueError(
+                    f"Expected JPEG frame shape {space.shape}, got {frame.shape}."
+                )
             img = Image.fromarray(frame)
             buffer = io.BytesIO()
             img.save(buffer, format="JPEG")
