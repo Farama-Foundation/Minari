@@ -53,7 +53,7 @@ by a deterministic FrozenLake policy:
 
 ```console
 pip install -e ".[create,hdf5,hf]"
-pip install "gymnasium[toy-text]" absl-py imageio
+pip install "gymnasium[toy-text]>=1.1.0" absl-py imageio
 python docs/_scripts/demo_dataset_gif.py docs/_build/demo-gifs
 ```
 

@@ -29,7 +29,7 @@ dependencies = [
     "numpy>=2.0.0",
     "typing_extensions>=4.4.0",
     "typer>=0.9.0",
-    "gymnasium>=0.28.1",
+    "gymnasium>=1.1.0",
     "packaging",
 ]
 
