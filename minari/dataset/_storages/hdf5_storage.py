@@ -3,8 +3,9 @@ from __future__ import annotations
 import io
 import pathlib
 from collections import OrderedDict
+from collections.abc import Iterable
 from itertools import zip_longest
-from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
+from typing import Any
 
 import gymnasium as gym
 import numpy as np
@@ -17,7 +18,7 @@ from minari.dataset.minari_storage import MinariStorage, is_image_space
 try:
     import h5py
 except ImportError:
-    raise ImportError(
+    raise ImportError(  # noqa: B904
         'h5py is not installed. Please install it using `pip install "minari[hdf5]"`'
     )
 
@@ -53,7 +54,7 @@ class HDF5Storage(MinariStorage):
         return obj
 
     def update_episode_metadata(
-        self, metadatas: Iterable[Dict], episode_indices: Optional[Iterable] = None
+        self, metadatas: Iterable[dict], episode_indices: Iterable | None = None
     ):
         if episode_indices is None:
             episode_indices = range(self.total_episodes)
@@ -74,7 +75,7 @@ class HDF5Storage(MinariStorage):
 
         self.update_metadata({"dataset_size": self.get_size()})
 
-    def get_episode_metadata(self, episode_indices: Iterable[int]) -> Iterable[Dict]:
+    def get_episode_metadata(self, episode_indices: Iterable[int]) -> Iterable[dict]:
         with h5py.File(self._file_path, "r") as file:
             for ep_idx in episode_indices:
                 ep_group = file[f"episode_{ep_idx}"]
@@ -88,9 +89,9 @@ class HDF5Storage(MinariStorage):
 
     def _decode_space(
         self,
-        hdf_ref: Union[h5py.Group, h5py.Dataset, h5py.Datatype],
+        hdf_ref: h5py.Group | h5py.Dataset | h5py.Datatype,
         space: gym.spaces.Space,
-    ) -> Union[Dict, Tuple, List, np.ndarray]:
+    ) -> dict | tuple | list | np.ndarray:
         assert not isinstance(hdf_ref, h5py.Datatype)
 
         if isinstance(space, gym.spaces.Tuple):
@@ -109,7 +110,7 @@ class HDF5Storage(MinariStorage):
             return result
         elif isinstance(space, gym.spaces.Text):
             assert isinstance(hdf_ref, h5py.Dataset)
-            result = map(lambda string: string.decode("utf-8"), hdf_ref[()])
+            result = (string.decode("utf-8") for string in hdf_ref[()])
             return list(result)
 
         assert isinstance(hdf_ref, h5py.Dataset)
@@ -174,9 +175,9 @@ class HDF5Storage(MinariStorage):
                     episode_id = (
                         eps_buff.id if eps_buff.id is not None else total_episodes
                     )
-                    assert (
-                        episode_id <= total_episodes
-                    ), "Invalid episode id; ids must be sequential."
+                    assert episode_id <= total_episodes, (
+                        "Invalid episode id; ids must be sequential."
+                    )
                     if episode_id < total_episodes:
                         stored = file[f"episode_{episode_id}"]
                         assert isinstance(stored, h5py.Group)
@@ -240,7 +241,7 @@ class HDF5Storage(MinariStorage):
                     value = int(stored.attrs[name]) + num_steps
                 stored.attrs[name] = value
 
-    def _image_spaces(self) -> Optional[Dict[str, gym.Space]]:
+    def _image_spaces(self) -> dict[str, gym.Space] | None:
         if not self._jpeg_encoding:
             return None
         return {"observations": self.observation_space, "actions": self._action_space}
@@ -308,7 +309,7 @@ def _is_jpeg_dataset(dataset: h5py.Dataset) -> bool:
     return dataset.ndim > 0 and dataset.maxshape[0] is not None
 
 
-def _create_jpeg_dataset(group: h5py.Group, key: str, frames: List[np.ndarray]):
+def _create_jpeg_dataset(group: h5py.Group, key: str, frames: list[np.ndarray]):
     dt = None
     if any(f.shape != frames[0].shape for f in frames):
         dt = h5py.vlen_dtype(np.uint8)
@@ -344,12 +345,12 @@ def _check_append(name: str, new: Any, old: Any, num_steps: int):
         )
 
 
-def _get_frame_format(frame: np.ndarray) -> Tuple[Any, str]:
+def _get_frame_format(frame: np.ndarray) -> tuple[Any, str]:
     image = Image.open(io.BytesIO(frame))
     return image.size, image.mode
 
 
-def _get_append_dtype(new: h5py.Dataset, old: h5py.Dataset) -> Optional[np.dtype]:
+def _get_append_dtype(new: h5py.Dataset, old: h5py.Dataset) -> np.dtype | None:
     """Get a dtype that holds the values of both exactly, if there is one."""
     if new.dtype.kind in "OS" or old.dtype.kind in "OS":
         if new.dtype.kind == old.dtype.kind == "S":
@@ -381,9 +382,9 @@ def _can_hold(dtype: np.dtype, values: np.ndarray) -> bool:
 
 
 def _add_episode_to_group(
-    episode_buffer: Dict,
+    episode_buffer: dict,
     episode_group: h5py.Group,
-    spaces: Optional[Dict[str, gym.Space]] = None,
+    spaces: dict[str, gym.Space] | None = None,
 ):
     # TODO: simplify
     for key, data in episode_buffer.items():
@@ -391,7 +392,7 @@ def _add_episode_to_group(
             continue
         space = spaces.get(key) if spaces is not None else None
         if isinstance(data, dict):
-            subspaces: Optional[Dict[str, gym.Space]] = None
+            subspaces: dict[str, gym.Space] | None = None
             if space is not None:
                 assert isinstance(space, gym.spaces.Dict)
                 subspaces = dict(space.spaces)
@@ -407,7 +408,7 @@ def _add_episode_to_group(
                 }
             episode_group_to_clear = _get_from_h5py(episode_group, key)
             _add_episode_to_group(dict_data, episode_group_to_clear, subspaces)
-        elif isinstance(data, List) and all(
+        elif isinstance(data, list) and all(
             isinstance(entry, OrderedDict) for entry in data
         ):  # list of OrderedDict
             dict_data = {key: [entry[key] for entry in data] for key in data[0].keys()}
@@ -420,7 +421,7 @@ def _add_episode_to_group(
             episode_group.create_dataset(key, data=data)
         else:
             dtype = None
-            if all(map(lambda elem: isinstance(elem, str), data)):
+            if all(isinstance(elem, str) for elem in data):
                 dtype = h5py.string_dtype(encoding="utf-8")
             dshape = getattr(next(iter(data), None), "shape", ())
 
@@ -435,7 +436,7 @@ def encode_frame(frame: np.ndarray) -> np.ndarray:
     return np.frombuffer(buffer.getvalue(), dtype=np.uint8).flatten()
 
 
-def _decode_info(info_group: h5py.Group) -> Dict:
+def _decode_info(info_group: h5py.Group) -> dict:
     result = {}
     for key, value in info_group.items():
         if isinstance(value, h5py.Group):
@@ -454,7 +455,7 @@ def _decode_info(info_group: h5py.Group) -> Dict:
     return result
 
 
-def flatten_dict(d: Dict, parent_key: str) -> Dict:
+def flatten_dict(d: dict, parent_key: str) -> dict:
     flatten_d = {}
     for k, v in d.items():
         new_key = f"{parent_key}/{k}"
@@ -465,7 +466,7 @@ def flatten_dict(d: Dict, parent_key: str) -> Dict:
     return flatten_d
 
 
-def unflatten_dict(d: Dict) -> Dict:
+def unflatten_dict(d: dict) -> dict:
     result = {}
     for k, v in d.items():
         keys = k.split("/")

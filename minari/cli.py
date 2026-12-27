@@ -2,8 +2,7 @@
 
 import os
 from collections import deque
-from typing import Any, Dict, List, Optional
-from typing_extensions import Annotated
+from typing import Annotated, Any
 
 import typer
 from gymnasium.envs.registration import EnvSpec
@@ -28,21 +27,20 @@ def _version_callback(value: bool):
     """Show installed Minari version."""
     if value:
         typer.echo(f"Minari version: {__version__}")
-        raise typer.Exit()
+        raise typer.Exit
 
 
 class TableTree:
-
     def __init__(
         self,
-        name: Optional[str] = None,
+        name: str | None = None,
         total_episodes: int = 0,
         total_steps: int = 0,
         size: float = 0,
-        authors: Optional[set] = None,
+        authors: set | None = None,
         count: int = 0,
-        sub_nodes: Optional[Dict] = None,
-        docs_url: Optional[str] = None,
+        sub_nodes: dict | None = None,
+        docs_url: str | None = None,
     ):
         self.name = name
         self.total_episodes = total_episodes
@@ -60,7 +58,7 @@ class TableTree:
         self.authors.update(other.authors)
         self.count += other.count
 
-    def to_row(self) -> List[str]:
+    def to_row(self) -> list[str]:
         if len(self.authors) == 0:
             authors = "Unknown"
         else:
@@ -100,7 +98,7 @@ class TableTree:
         return f"{num:.0f}{num_letters[i]}"
 
 
-def _show_dataset_table(datasets: Dict[str, Dict[str, Any]], table_title: str):
+def _show_dataset_table(datasets: dict[str, dict[str, Any]], table_title: str):
     MAX_ROWS_PER_GROUP = 10
 
     table_tree = TableTree()
@@ -161,7 +159,7 @@ def _show_dataset_table(datasets: Dict[str, Dict[str, Any]], table_title: str):
 @app.callback()
 def common(
     version: Annotated[
-        Optional[bool],
+        bool | None,
         typer.Option(
             "--version",
             "-v",
@@ -171,7 +169,6 @@ def common(
     ] = None,
 ):
     """Minari is a tool for collecting and hosting Offline datasets for Reinforcement Learning environments based on the Gymnaisum API."""
-    pass
 
 
 @app.command("list")
@@ -183,7 +180,7 @@ def list_cmd(
         bool, typer.Option("--all", "-a", help="Show all dataset versions.")
     ] = False,
     prefix: Annotated[
-        Optional[str], typer.Option("--prefix", "-p", help="Filter datasets by prefix.")
+        str | None, typer.Option("--prefix", "-p", help="Filter datasets by prefix.")
     ] = None,
 ):
     """List Minari datasets in local or remote storage."""
@@ -208,7 +205,7 @@ def list_cmd(
                     style="red",
                 )
             )
-            raise typer.Abort()
+            raise typer.Abort
 
         remote_type, remote_path = remote_path.split("://", maxsplit=1)
         remote_path, path_prefix, *_ = remote_path.split("/", maxsplit=1) + [None]
@@ -254,7 +251,7 @@ def show(dataset_id: Annotated[str, typer.Argument()]):
                     style="red",
                 )
             )
-            raise typer.Abort()
+            raise typer.Abort
 
     description = dst_metadata.get("description")
     docs_url = dst_metadata.get("docs_url")
@@ -312,7 +309,7 @@ def show(dataset_id: Annotated[str, typer.Argument()]):
 
 
 @app.command()
-def delete(datasets: Annotated[List[str], typer.Argument()]):
+def delete(datasets: Annotated[list[str], typer.Argument()]):
     """Delete datasets from local database."""
     # check that the given local datasets exist
     local_dsts = local.list_local_datasets()
@@ -326,7 +323,7 @@ def delete(datasets: Annotated[List[str], typer.Argument()]):
         for dst in non_matching_local:
             tree.add(dst, style="magenta")
         print(tree)
-        raise typer.Abort()
+        raise typer.Abort
 
     # prompt to delete datasets
     datasets_to_delete = {
@@ -369,7 +366,7 @@ def download(
 
 @app.command()
 def upload(
-    datasets: Annotated[List[str], typer.Argument()],
+    datasets: Annotated[list[str], typer.Argument()],
     key_path: Annotated[str, typer.Option()],
 ):
     """Upload Minari datasets to the remote Farama server."""
@@ -387,7 +384,7 @@ def upload(
         for dst in non_matching_local:
             tree.add(dst, style="magenta")
         print(tree)
-        raise typer.Abort()
+        raise typer.Abort
 
     # check that non of the datasets exist in the Farama server
     matching_remote = {
@@ -400,7 +397,7 @@ def upload(
             "[red]The following datasets are already present in the Farama server, please contact the Farama team at contact@farama.org to upload your datasets.[/red]",
         )
         _show_dataset_table(matching_remote, "Matching datasets in Farama server")
-        raise typer.Abort()
+        raise typer.Abort
 
     # Upload datasets
     for dst in datasets:
@@ -409,7 +406,7 @@ def upload(
 
 @app.command()
 def combine(
-    datasets: Annotated[List[str], typer.Argument()],
+    datasets: Annotated[list[str], typer.Argument()],
     dataset_id: Annotated[str, typer.Option()],
 ):
     """Combine multiple datasets into a single Minari dataset."""
@@ -419,7 +416,7 @@ def combine(
         print(
             f"[red]Dataset name {dataset_id} already exist in the local Minari datasets.[/red]",
         )
-        raise typer.Abort()
+        raise typer.Abort
 
     # check list of local datasets to combine exist
     non_matching_local = [dst for dst in datasets if dst not in local_dsts]
@@ -432,9 +429,9 @@ def combine(
         for dst in non_matching_local:
             tree.add(dst, style="magenta")
         print(tree)
-        raise typer.Abort()
+        raise typer.Abort
     if len(datasets) > 1:
-        minari_datasets = list(map(lambda x: local.load_dataset(x), datasets))
+        minari_datasets = [local.load_dataset(x) for x in datasets]
         combine_datasets(minari_datasets, dataset_id)
         print(
             f"The datasets [green]{datasets}[/green] were successfully combined into [blue]{dataset_id}[/blue]!"
@@ -443,7 +440,7 @@ def combine(
         print(
             f"[red]The list of local datasets to combine {datasets} must be of size two or greater.[/red]",
         )
-        raise typer.Abort()
+        raise typer.Abort
 
 
 if __name__ == "__main__":

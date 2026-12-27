@@ -5,7 +5,8 @@ import os
 import pathlib
 import warnings
 from abc import ABC, abstractmethod
-from typing import Any, Callable, Dict, Iterable, Optional, Union
+from collections.abc import Callable, Iterable
+from typing import Any
 
 import gymnasium as gym
 import numpy as np
@@ -16,7 +17,7 @@ from minari.dataset._env_spec import resolve_env_spec
 from minari.serialization import deserialize_space, serialize_space
 
 
-PathLike = Union[str, os.PathLike]
+PathLike = str | os.PathLike
 METADATA_FILE_NAME = "metadata.json"
 
 # These releases wrote raw images before JPEG became the default in 0.5.3.
@@ -39,7 +40,7 @@ class MinariStorage(ABC):
         self._observation_space = observation_space
         self._action_space = action_space
         self._jpeg_encoding = jpeg_encoding
-        self._read_jpeg_encoding: Optional[bool] = jpeg_encoding
+        self._read_jpeg_encoding: bool | None = jpeg_encoding
 
     @property
     def jpeg_encoding(self) -> bool:
@@ -47,7 +48,7 @@ class MinariStorage(ABC):
         return self._jpeg_encoding
 
     @classmethod
-    def read_raw_metadata(cls, data_path: PathLike) -> Dict[str, Any]:
+    def read_raw_metadata(cls, data_path: PathLike) -> dict[str, Any]:
         """Read the raw metadata from a path.
 
         Args:
@@ -133,9 +134,9 @@ class MinariStorage(ABC):
     def new(
         cls,
         data_path: PathLike,
-        observation_space: Optional[gym.Space] = None,
-        action_space: Optional[gym.Space] = None,
-        env_spec: Optional[EnvSpec] = None,
+        observation_space: gym.Space | None = None,
+        action_space: gym.Space | None = None,
+        env_spec: EnvSpec | None = None,
         data_format: str = "hdf5",
         *,
         jpeg_encoding: bool = True,
@@ -190,7 +191,7 @@ class MinariStorage(ABC):
             finally:
                 env.close()
 
-        metadata: Dict[str, Any] = {
+        metadata: dict[str, Any] = {
             "total_episodes": 0,
             "total_steps": 0,
             "data_format": data_format,
@@ -203,8 +204,9 @@ class MinariStorage(ABC):
                 metadata["env_spec"] = env_spec.to_json()
             except TypeError as e:
                 warnings.warn(
-                    f"env_spec is not serializable as {str(e)}. "
-                    "You will not be able to recover the environment from the dataset."
+                    f"env_spec is not serializable as {e!s}. "
+                    "You will not be able to recover the environment from the dataset.",
+                    stacklevel=2,
                 )
         with open(data_path.joinpath(METADATA_FILE_NAME), "w") as f:
             json.dump(metadata, f)
@@ -228,7 +230,7 @@ class MinariStorage(ABC):
     ) -> MinariStorage: ...
 
     @property
-    def metadata(self) -> Dict[str, Any]:
+    def metadata(self) -> dict[str, Any]:
         """Metadata of the dataset."""
         metadata = MinariStorage.read_raw_metadata(self.data_path)
 
@@ -240,7 +242,7 @@ class MinariStorage(ABC):
             metadata["author_email"] = set(metadata["author_email"])
         return metadata
 
-    def update_metadata(self, metadata: Dict):
+    def update_metadata(self, metadata: dict):
         """Update the metadata adding/modifying some keys.
 
         Args:
@@ -281,7 +283,7 @@ class MinariStorage(ABC):
 
     @abstractmethod
     def update_episode_metadata(
-        self, metadatas: Iterable[Dict], episode_indices: Optional[Iterable] = None
+        self, metadatas: Iterable[dict], episode_indices: Iterable | None = None
     ):
         """Update the metadata of episodes.
 
@@ -293,7 +295,7 @@ class MinariStorage(ABC):
         ...
 
     @abstractmethod
-    def get_episode_metadata(self, episode_indices: Iterable[int]) -> Iterable[Dict]:
+    def get_episode_metadata(self, episode_indices: Iterable[int]) -> Iterable[dict]:
         """Get the metadata of episodes.
 
         Args:
@@ -307,7 +309,7 @@ class MinariStorage(ABC):
     def apply(
         self,
         function: Callable[[dict], Any],
-        episode_indices: Optional[Iterable] = None,
+        episode_indices: Iterable | None = None,
     ) -> Iterable[Any]:
         """Apply a function to a slice of the data.
 
@@ -348,7 +350,7 @@ class MinariStorage(ABC):
         ...
 
     def update_from_storage(
-        self, storage: MinariStorage, episode_indices: Optional[Iterable[int]] = None
+        self, storage: MinariStorage, episode_indices: Iterable[int] | None = None
     ):
         """Update the dataset using another MinariStorage.
 

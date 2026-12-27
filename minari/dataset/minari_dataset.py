@@ -5,8 +5,8 @@ import logging
 import os
 import re
 import warnings
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
-from typing import Callable, Iterable, Iterator, List
 
 import gymnasium as gym
 import numpy as np
@@ -85,7 +85,7 @@ class MinariDatasetSpec:
     total_episodes: int
     total_steps: int
     dataset_id: str
-    combined_datasets: List[str]
+    combined_datasets: list[str]
     observation_space: gym.Space
     action_space: gym.Space
     data_path: str
@@ -200,20 +200,24 @@ class MinariDataset:
             try:
                 req = Requirement(req_str)
             except InvalidRequirement:
-                warnings.warn(f"Ignoring malformed requirement `{req_str}`")
+                warnings.warn(
+                    f"Ignoring malformed requirement `{req_str}`", stacklevel=2
+                )
                 continue
 
             try:
                 installed_version = Version(importlib.metadata.version(req.name))
             except importlib.metadata.PackageNotFoundError:
                 warnings.warn(
-                    f'Package {req.name} is not installed. Install it with `pip install "{req_str}"`'
+                    f'Package {req.name} is not installed. Install it with `pip install "{req_str}"`',
+                    stacklevel=2,
                 )
             else:
                 if not req.specifier.contains(installed_version):
                     warnings.warn(
                         f"Installed {req.name} version {installed_version} does not meet the requirement {req.specifier}.\n"
-                        f'We recommend to install the required version with `pip install "{req_str}"`'
+                        f'We recommend to install the required version with `pip install "{req_str}"`',
+                        stacklevel=2,
                     )
 
         spec = self.env_spec
@@ -290,7 +294,7 @@ class MinariDataset:
             self.episode_indices, size=n_episodes, replace=False
         )
         episodes = self.storage.get_episodes(indices)
-        return list(map(lambda data: EpisodeData(**data), episodes))
+        return [EpisodeData(**data) for data in episodes]
 
     def iterate_episodes(
         self, episode_indices: Iterable[int] | None = None
@@ -307,7 +311,7 @@ class MinariDataset:
 
         assert episode_indices is not None
         episodes_data = self.storage.get_episodes(episode_indices)
-        return map(lambda data: EpisodeData(**data), episodes_data)
+        return (EpisodeData(**data) for data in episodes_data)
 
     def iterate_episode_metadata(
         self, episode_indices: Iterable[int] | None = None
@@ -329,7 +333,7 @@ class MinariDataset:
         assert episode_indices is not None
         return iter(self.storage.get_episode_metadata(episode_indices))
 
-    def update_dataset_from_buffer(self, buffer: List[EpisodeBuffer]):
+    def update_dataset_from_buffer(self, buffer: list[EpisodeBuffer]):
         """Additional data can be added to the Minari Dataset from a list of episode dictionary buffers.
 
         Args:
@@ -391,7 +395,7 @@ class MinariDataset:
         return self._env_spec
 
     @property
-    def combined_datasets(self) -> List[str]:
+    def combined_datasets(self) -> list[str]:
         """If this Minari dataset is a combination of other subdatasets, return a list with the subdataset names."""
         if self._combined_datasets is None:
             return []

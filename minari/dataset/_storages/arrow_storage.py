@@ -3,8 +3,9 @@ from __future__ import annotations
 import io
 import json
 import pathlib
+from collections.abc import Iterable, Sequence
 from itertools import zip_longest
-from typing import Any, Dict, Iterable, Optional, Sequence
+from typing import Any
 
 import gymnasium as gym
 import numpy as np
@@ -15,7 +16,7 @@ try:
     import pyarrow as pa
     import pyarrow.dataset as ds
 except ImportError:
-    raise ImportError(
+    raise ImportError(  # noqa: B904
         'pyarrow is not installed. Please install it using `pip install "minari[arrow]"`'
     )
 
@@ -48,7 +49,7 @@ class ArrowStorage(MinariStorage):
     ) -> MinariStorage:
         return cls(data_path, observation_space, action_space, jpeg_encoding)
 
-    def _write_episode_metadata(self, episode_id: str, new_metadata: Dict) -> None:
+    def _write_episode_metadata(self, episode_id: str, new_metadata: dict) -> None:
         """Merge one episode's metadata without scanning the entire dataset."""
         metadata_path = self.data_path.joinpath(episode_id, "metadata.json")
 
@@ -62,7 +63,7 @@ class ArrowStorage(MinariStorage):
             file.write(encoded_metadata)
 
     def update_episode_metadata(
-        self, metadatas: Iterable[Dict], episode_indices: Optional[Iterable] = None
+        self, metadatas: Iterable[dict], episode_indices: Iterable | None = None
     ):
         if episode_indices is None:
             episode_indices = range(self.total_episodes)
@@ -79,7 +80,7 @@ class ArrowStorage(MinariStorage):
 
         self.update_metadata({"dataset_size": self.get_size()})
 
-    def get_episode_metadata(self, episode_indices: Iterable[int]) -> Iterable[Dict]:
+    def get_episode_metadata(self, episode_indices: Iterable[int]) -> Iterable[dict]:
         for episode_id in episode_indices:
             metadata_path = self.data_path.joinpath(str(episode_id), "metadata.json")
             with open(metadata_path) as file:
@@ -258,7 +259,7 @@ class ParquetStorage(ArrowStorage):
         super().__init__(data_path, observation_space, action_space, jpeg_encoding)
 
 
-def _keep_reset_metadata(new: Dict, stored: Dict):
+def _keep_reset_metadata(new: dict, stored: dict):
     """Keep the stored seed and options, and raise a ValueError if the new ones differ."""
     for name in ("seed", "options"):
         if stored.get(name) in (None, {}):
@@ -346,7 +347,7 @@ def _encode_space(
         return pa.array(values + [None] * pad)
 
 
-def _decode_space(space, values: pa.Array, jpeg_encoding: Optional[bool] = True):
+def _decode_space(space, values: pa.Array, jpeg_encoding: bool | None = True):
     if isinstance(space, gym.spaces.Dict):
         return {
             name: _decode_space(

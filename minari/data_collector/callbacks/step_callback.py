@@ -1,4 +1,4 @@
-from typing import Any, Dict, Optional
+from typing import Any
 
 import gymnasium as gym
 
@@ -16,11 +16,11 @@ class StepDataCallback:
         self,
         env: gym.Env,
         obs: Any,
-        info: Dict[str, Any],
-        action: Optional[Any] = None,
-        rew: Optional[Any] = None,
-        terminated: Optional[bool] = None,
-        truncated: Optional[bool] = None,
+        info: dict[str, Any],
+        action: Any | None = None,
+        rew: Any | None = None,
+        terminated: bool | None = None,
+        truncated: bool | None = None,
     ) -> StepData:
         """Callback method.
 

@@ -73,11 +73,11 @@ def test_split_preserves_valid_sizes_and_source(source_dataset, sizes):
     if sum(sizes) == source_dataset.total_episodes:
         assert set(selected) == set(original_indices)
 
-    for split, same_seed_split in zip(splits, repeated):
+    for split, same_seed_split in zip(splits, repeated, strict=False):
         np.testing.assert_array_equal(
             split.episode_indices, same_seed_split.episode_indices
         )
-        for source_index, episode in zip(split.episode_indices, split):
+        for source_index, episode in zip(split.episode_indices, split, strict=False):
             original = original_episodes[source_index]
             for field in (
                 "observations",
@@ -91,7 +91,7 @@ def test_split_preserves_valid_sizes_and_source(source_dataset, sizes):
                 )
 
     np.testing.assert_array_equal(source_dataset.episode_indices, original_indices)
-    for original, current in zip(original_episodes, source_dataset):
+    for original, current in zip(original_episodes, source_dataset, strict=False):
         for field in ("observations", "actions", "rewards"):
             np.testing.assert_array_equal(
                 getattr(current, field), getattr(original, field)

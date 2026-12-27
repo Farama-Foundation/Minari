@@ -4,7 +4,7 @@ import pathlib
 import shutil
 import tempfile
 import warnings
-from typing import Dict, Iterable, Optional, Tuple, Union
+from collections.abc import Iterable
 
 from minari.dataset._env_spec import EnvSpecError
 from minari.dataset.minari_dataset import (
@@ -29,7 +29,7 @@ def list_non_hidden_dirs(path: pathlib.Path) -> Iterable[str]:
             yield d.name
 
 
-def dataset_id_sort_key(dataset_id: str) -> Tuple[str, str, int]:
+def dataset_id_sort_key(dataset_id: str) -> tuple[str, str, int]:
     """Key for sorting dataset ids first by namespace, and then alphabetically."""
     namespace, dataset_name, version = parse_dataset_id(dataset_id)
     namespace = "" if namespace is None else namespace
@@ -80,7 +80,8 @@ def load_dataset(dataset_id: str, download: bool = False):
                 f"or minari.delete_dataset('{dataset_id}') to remove it."
             ) from e
         warnings.warn(
-            f"Dataset {dataset_id} found locally at {file_path} could not be loaded ({e}). Downloading it again."
+            f"Dataset {dataset_id} found locally at {file_path} could not be loaded ({e}). Downloading it again.",
+            stacklevel=2,
         )
         _redownload_dataset(remote_dataset_id, file_path)
         storage = MinariStorage.read(data_path)
@@ -114,13 +115,14 @@ def _redownload_dataset(dataset_id: str, file_path: pathlib.Path):
 def list_local_datasets(
     latest_version: bool = False,
     compatible_minari_version: bool = False,
-    prefix: Optional[str] = None,
-) -> Dict[str, Dict[str, Union[str, int, bool]]]:
+    prefix: str | None = None,
+) -> dict[str, dict[str, str | int | bool]]:
     """Get the ids and metadata of all the Minari datasets in the local database.
 
     Args:
         latest_version (bool): if `True` only the latest version of the datasets are returned i.e. from ['D4RL/door/human-v0', 'D4RL/door/human-v1`], only the metadata for v1 is returned. Default to `False`.
         compatible_minari_version (bool): if `True` only the datasets compatible with the current Minari version are returned. Default to `False`.
+        prefix: Optional namespace to search for datasets.
 
     Returns:
        Dict[str, Dict[str, str]]: keys the names of the Minari datasets and values the metadata
@@ -160,7 +162,7 @@ def list_local_datasets(
                     f"Namespace location '{dst_id}' does not match id '{metadata_id}'."
                 )
         except Exception as e:
-            warnings.warn(f"Misconfigured dataset named {dst_id}: {e}")
+            warnings.warn(f"Misconfigured dataset named {dst_id}: {e}", stacklevel=2)
             continue
 
         if (
@@ -180,9 +182,7 @@ def list_local_datasets(
 
     if latest_version:
         # Return dict = {'dataset_id': metadata}
-        return dict(
-            map(lambda x: (f"{x[0]}-v{x[1][0]}", x[1][1]), local_datasets.items())
-        )
+        return {f"{x[0]}-v{x[1][0]}": x[1][1] for x in local_datasets.items()}
     else:
         return local_datasets
 

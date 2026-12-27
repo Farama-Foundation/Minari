@@ -1,12 +1,12 @@
-from typing import Any, Dict, Optional, SupportsFloat, TypedDict
+from typing import Any, SupportsFloat, TypedDict
 
 
 class StepData(TypedDict):
     """Object containing data of a single environment step."""
 
     observation: Any
-    action: Optional[Any]
-    reward: Optional[SupportsFloat]
-    terminated: Optional[bool]
-    truncated: Optional[bool]
-    info: Dict[str, Any]
+    action: Any | None
+    reward: SupportsFloat | None
+    terminated: bool | None
+    truncated: bool | None
+    info: dict[str, Any]
