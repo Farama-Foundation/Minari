@@ -117,7 +117,8 @@ class MinariDataset:
 
         Args:
             data (Union[MinariStorage, PathLike]): source of data.
-            episode_indices (Optional[np.ndarray]): slice of episode indices this dataset is pointing to.
+            episode_indices (Optional[np.ndarray]): Episode indices to include, in order.
+                The dataset copies the indices. Defaults to all episodes.
         """
         if isinstance(data, MinariStorage):
             self._data = data
@@ -126,12 +127,13 @@ class MinariDataset:
         else:
             raise ValueError(f"Unrecognized type {type(data)} for data")
 
-        self._total_steps = None
+        self._episode_indices: npt.NDArray[np.int_]
+        self._total_steps: int | None
         if episode_indices is None:
-            episode_indices = np.arange(self._data.total_episodes)
+            self._episode_indices = np.arange(self._data.total_episodes)
             self._total_steps = self._data.total_steps
-        assert episode_indices is not None
-        self._episode_indices: npt.NDArray[np.int_] = episode_indices
+        else:
+            self.episode_indices = episode_indices
 
         metadata = self._data.metadata
 
@@ -371,13 +373,19 @@ class MinariDataset:
 
     @property
     def episode_indices(self) -> npt.NDArray[np.int_]:
-        """Indices of the available episodes to sample within the Minari dataset."""
-        return self._episode_indices
+        """Read-only view of the episode indices available for sampling.
+
+        Assign a new array to ``dataset.episode_indices`` to change the selection.
+        Assignment copies the indices and invalidates the cached step count.
+        """
+        # A read-only buffer keeps the view read-only even after a dataset is
+        # copied or deserialized, without copying the indices on each access.
+        return np.asarray(memoryview(self._episode_indices).toreadonly())
 
     @episode_indices.setter
     def episode_indices(self, new_value: npt.NDArray[np.int_]):
-        self._total_steps = None  # invalidate cache
-        self._episode_indices = new_value
+        self._episode_indices = np.array(new_value, copy=True)
+        self._total_steps = None
 
     @property
     def observation_space(self):
