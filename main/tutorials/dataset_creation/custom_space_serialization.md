@@ -25,10 +25,9 @@ Let’s start by installing the minigrid library:
 
 Then we can import the required modules:
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 22-33 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 22-32 -->
 ```Python
 import json
-from typing import Dict, Union
 
 import gymnasium as gym
 from minigrid.core.mission import MissionSpace
@@ -38,11 +37,11 @@ from minari import DataCollector
 from minari.serialization import deserialize_space, serialize_space
 ```
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 34-35 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 33-34 -->
 
 First we’ll initialize the MiniGrid Empty environment and take a look at its observation and action space.
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 37-42 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 36-41 -->
 ```Python
 env = gym.make("MiniGrid-Empty-16x16-v0")
 
@@ -50,7 +49,7 @@ print(f"Observation space: {env.observation_space}")
 print(f"Action space: {env.action_space}")
 ```
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 43-62 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 42-61 -->
 
 We can see the output from above looks like:
 
@@ -72,12 +71,12 @@ But what is `MissonSpace`? If we look at the [source code](https://github.com/Fa
 we can see that it is simply a wrapper around a `Callable` that returns a randomly generated
 string representing the environment’s mission. Let’s sample from the mission space to see an example:
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 64-66 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 63-65 -->
 ```Python
 env.observation_space['mission'].sample()
 ```
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 67-81 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 66-80 -->
 
 This will print out:
 
@@ -94,10 +93,10 @@ function takes care of this conversion for various supported Gymnasium spaces. T
 for a custom space we can register 2 new functions that will serialize the space into a JSON object
 and also deserialize it back into the custom space.
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 83-105 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 82-104 -->
 ```Python
 @serialize_space.register(MissionSpace)
-def serialize_custom_space(space: MissionSpace, to_string=True) -> Union[Dict, str]:
+def serialize_custom_space(space: MissionSpace, to_string=True) -> dict | str:
     result = {}
     result["type"] = "MissionSpace"
     result["mission_func"] = space.mission_func()
@@ -108,7 +107,7 @@ def serialize_custom_space(space: MissionSpace, to_string=True) -> Union[Dict, s
 
 
 @deserialize_space.register("MissionSpace")
-def deserialize_custom_space(space_dict: Dict) -> MissionSpace:
+def deserialize_custom_space(space_dict: dict) -> MissionSpace:
     assert space_dict["type"] == "MissionSpace"
     mission_func = lambda: space_dict["mission_func"]  # noqa: E731
 
@@ -117,11 +116,11 @@ def deserialize_custom_space(space_dict: Dict) -> MissionSpace:
     )
 ```
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 106-107 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 105-106 -->
 
 Now that we have serialization functions for `MissionSpace` we can collect some episode data.
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 109-126 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 108-125 -->
 ```Python
 dataset_id = "minigrid/custom-space-v0"
 
@@ -139,11 +138,11 @@ for episode in range(num_episodes):
     env.reset()
 ```
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 127-128 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 126-127 -->
 
 Finally we can create a Minari dataset.
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 130-138 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 129-137 -->
 ```Python
 dataset = env.create_dataset(
     dataset_id=dataset_id,
@@ -154,13 +153,13 @@ dataset = env.create_dataset(
 )
 ```
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 139-142 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 138-141 -->
 
 To show that the custom space was properly serialized we
 can load the dataset we just created and take a look at
 the observation space.
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 144-149 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 143-148 -->
 ```Python
 del dataset
 dataset = minari.load_dataset(dataset_id)
@@ -168,7 +167,7 @@ dataset = minari.load_dataset(dataset_id)
 print(dataset.spec.observation_space)
 ```
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 150-157 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 149-156 -->
 
 The output should show the original observation space from earlier
 except with a different `MissionSpace` function name since
@@ -178,7 +177,7 @@ we created it inside `deserialize_custom_space`:
 
 Finally to clean things up, we’ll delete the dataset we created earlier:
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 159-160 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 158-159 -->
 ```Python
 minari.delete_dataset(dataset_id)
 ```

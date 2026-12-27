@@ -18,7 +18,7 @@ Retrieve Minari dataset from local database.
 
 ## Create Minari Dataset
 
-### minari.create_dataset_from_buffers(dataset_id: str, buffer: List[[EpisodeBuffer](data_collector/episode_buffer.md#minari.data_collector.EpisodeBuffer)], env: str | Env | EnvSpec | None = None, eval_env: str | Env | EnvSpec | None = None, algorithm_name: str | None = None, author: str | set[str] | None = None, author_email: str | set[str] | None = None, code_permalink: str | None = None, action_space: Space | None = None, observation_space: Space | None = None, ref_min_score: float | None = None, ref_max_score: float | None = None, expert_policy: Callable[[ObsType], ActType] | None = None, num_episodes_average_score: int = 100, description: str | None = None, data_format: str | None = None, requirements: list | None = None, , jpeg_encoding: bool = True)
+### minari.create_dataset_from_buffers(dataset_id: str, buffer: list[[EpisodeBuffer](data_collector/episode_buffer.md#minari.data_collector.EpisodeBuffer)], env: str | Env | EnvSpec | None = None, eval_env: str | Env | EnvSpec | None = None, algorithm_name: str | None = None, author: str | set[str] | None = None, author_email: str | set[str] | None = None, code_permalink: str | None = None, action_space: Space | None = None, observation_space: Space | None = None, ref_min_score: float | None = None, ref_max_score: float | None = None, expert_policy: Callable[[ObsType], ActType] | None = None, num_episodes_average_score: int = 100, description: str | None = None, data_format: str | None = None, requirements: list | None = None, , jpeg_encoding: bool = True)
 
 Create Minari dataset from a list of episode dictionary buffers.
 
@@ -54,7 +54,7 @@ This `dataset_id` is used to load the Minari datasets with [`minari.load_dataset
 
 ## Split Minari Dataset
 
-### minari.split_dataset(dataset: [MinariDataset](minari_dataset/minari_dataset.md#minari.MinariDataset), sizes: List[int], seed: int | None = None) → List[[MinariDataset](minari_dataset/minari_dataset.md#minari.MinariDataset)]
+### minari.split_dataset(dataset: [MinariDataset](minari_dataset/minari_dataset.md#minari.MinariDataset), sizes: list[int], seed: int | None = None) → list[[MinariDataset](minari_dataset/minari_dataset.md#minari.MinariDataset)]
 
 Split a MinariDataset in multiple datasets.
 
@@ -83,17 +83,18 @@ any local datasets that match the id of the downloading dataset will be overridd
 
 ## List Minari Datasets
 
-### minari.list_local_datasets(latest_version: bool = False, compatible_minari_version: bool = False, prefix: str | None = None) → Dict[str, Dict[str, str | int | bool]]
+### minari.list_local_datasets(latest_version: bool = False, compatible_minari_version: bool = False, prefix: str | None = None) → dict[str, dict[str, str | int | bool]]
 
 Get the ids and metadata of all the Minari datasets in the local database.
 
 * **Parameters:**
   * **latest_version** (*bool*) – if True only the latest version of the datasets are returned i.e. from [‘D4RL/door/human-v0’, ‘D4RL/door/human-v1\`], only the metadata for v1 is returned. Default to False.
   * **compatible_minari_version** (*bool*) – if True only the datasets compatible with the current Minari version are returned. Default to False.
+  * **prefix** – Optional namespace to search for datasets.
 * **Returns:**
   **Dict[str, Dict[str, str]]** – keys the names of the Minari datasets and values the metadata
 
-### minari.list_remote_datasets(remote_path: str | None = None, prefix: str | None = None, latest_version: bool = False, compatible_minari_version: bool = False) → Dict[str, Dict[str, str]]
+### minari.list_remote_datasets(remote_path: str | None = None, prefix: str | None = None, latest_version: bool = False, compatible_minari_version: bool = False) → dict[str, dict[str, str]]
 
 Get the names and metadata of all the Minari datasets in the remote Farama server.
 
@@ -117,7 +118,7 @@ Delete a Minari dataset from the local Minari database.
 
 ## Combine Minari Datasets
 
-### minari.combine_datasets(datasets_to_combine: List[[MinariDataset](minari_dataset/minari_dataset.md#minari.MinariDataset)], new_dataset_id: str)
+### minari.combine_datasets(datasets_to_combine: list[[MinariDataset](minari_dataset/minari_dataset.md#minari.MinariDataset)], new_dataset_id: str)
 
 Combine a group of MinariDataset in to a single dataset with its own name id.
 

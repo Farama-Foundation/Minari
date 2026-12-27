@@ -57,14 +57,14 @@ Update episodes in the storage from a list of episode buffer.
   * **exists** (*If id is specified and*)
   * **storage.** (*the new data is appended to the one in the*)
 
-### minari.dataset.minari_storage.MinariStorage.update_metadata(self, metadata: Dict)
+### minari.dataset.minari_storage.MinariStorage.update_metadata(self, metadata: dict)
 
 Update the metadata adding/modifying some keys.
 
 * **Parameters:**
   **metadata** (*dict*) – dictionary of keys-values to add to the metadata.
 
-### minari.dataset.minari_storage.MinariStorage.update_episode_metadata(self, metadatas: Iterable[Dict], episode_indices: Iterable | None = None)
+### minari.dataset.minari_storage.MinariStorage.update_episode_metadata(self, metadatas: Iterable[dict], episode_indices: Iterable | None = None)
 
 Update the metadata of episodes.
 
@@ -74,7 +74,7 @@ Update the metadata of episodes.
   * **specified** (*If not*)
   * **considered.** (*all the episodes are*)
 
-### minari.dataset.minari_storage.MinariStorage.get_episode_metadata(self, episode_indices: Iterable[int]) → Iterable[Dict]
+### minari.dataset.minari_storage.MinariStorage.get_episode_metadata(self, episode_indices: Iterable[int]) → Iterable[dict]
 
 Get the metadata of episodes.
 

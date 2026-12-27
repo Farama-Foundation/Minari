@@ -2,7 +2,7 @@
 
 ## minari.DataCollector
 
-### *class* minari.DataCollector(env: Env, step_data_callback: Type[[StepDataCallback](data_collector/step_data_callback.md#minari.StepDataCallback)] = StepDataCallback, episode_metadata_callback: Type[[EpisodeMetadataCallback](data_collector/episode_metadata_callback.md#minari.EpisodeMetadataCallback)] = EpisodeMetadataCallback, record_infos: bool = False, observation_space: Space | None = None, action_space: Space | None = None, data_format: str | None = None, , jpeg_encoding: bool = True)
+### *class* minari.DataCollector(env: Env, step_data_callback: type[[StepDataCallback](data_collector/step_data_callback.md#minari.StepDataCallback)] = StepDataCallback, episode_metadata_callback: type[[EpisodeMetadataCallback](data_collector/episode_metadata_callback.md#minari.EpisodeMetadataCallback)] = EpisodeMetadataCallback, record_infos: bool = False, observation_space: Space | None = None, action_space: Space | None = None, data_format: str | None = None, , jpeg_encoding: bool = True)
 
 Gymnasium environment wrapper that collects step data.
 

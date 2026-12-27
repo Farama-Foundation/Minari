@@ -1257,12 +1257,9 @@
           <article role="main" id="celshast-main" tabindex="-1">
             
             <h1>Source code for minari.data_collector.callbacks.episode_metadata</h1><div class="highlight"><pre>
-<span></span><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dict</span>
-
-
 <div class="viewcode-block" id="EpisodeMetadataCallback">
 <a class="viewcode-back" href="../../../../../api/data_collector/episode_metadata_callback/#minari.EpisodeMetadataCallback">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">EpisodeMetadataCallback</span><span class="p">:</span>
+<span></span><span class="k">class</span><span class="w"> </span><span class="nc">EpisodeMetadataCallback</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Callback to full episode after saving to hdf5 file as a group.</span>
 
 <span class="sd">    This callback can be overridden to add extra metadata attributes or statistics to</span>
@@ -1270,7 +1267,7 @@
 <span class="sd">    passed to the DataCollector wrapper to the `episode_metadata_callback` argument.</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">episode</span><span class="p">:</span> <span class="n">Dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">episode</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Callback method.</span>
 
 <span class="sd">        Override this method to add custom attribute metadata to the episode group.</span>

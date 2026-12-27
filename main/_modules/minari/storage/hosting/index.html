@@ -1266,7 +1266,6 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">concurrent.futures</span><span class="w"> </span><span class="kn">import</span> <span class="n">ThreadPoolExecutor</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dict</span><span class="p">,</span> <span class="n">Optional</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.dataset.minari_dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">gen_dataset_id</span><span class="p">,</span> <span class="n">parse_dataset_id</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">minari.dataset.minari_storage</span><span class="w"> </span><span class="kn">import</span> <span class="n">METADATA_FILE_NAME</span><span class="p">,</span> <span class="n">MinariStorage</span>
@@ -1295,7 +1294,9 @@
     <span class="n">remote_datasets</span> <span class="o">=</span> <span class="n">list_remote_datasets</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">dataset_id</span> <span class="ow">in</span> <span class="n">remote_datasets</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
         <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"Upload aborted. </span><span class="si">{</span><span class="n">dataset_id</span><span class="si">}</span><span class="s2"> is already in remote."</span><span class="p">,</span> <span class="ne">UserWarning</span>
+            <span class="sa">f</span><span class="s2">"Upload aborted. </span><span class="si">{</span><span class="n">dataset_id</span><span class="si">}</span><span class="s2"> is already in remote."</span><span class="p">,</span>
+            <span class="ne">UserWarning</span><span class="p">,</span>
+            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="k">return</span>
 
@@ -1373,7 +1374,7 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="n">force_download</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
 
     <span class="c1"># 3. Check that the dataset version exists</span>
     <span class="k">if</span> <span class="n">dataset_id</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">all_dataset_versions</span><span class="p">:</span>
@@ -1404,20 +1405,23 @@
         <span class="k">elif</span> <span class="n">compatible_dataset_versions</span><span class="p">:</span>
             <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
                 <span class="n">e_msg</span>
-                <span class="o">+</span> <span class="sa">f</span><span class="s2">" </span><span class="si">{</span><span class="n">dataset_id</span><span class="si">}</span><span class="s2"> will be FORCE download but you can download the latest compatible version of this dataset: </span><span class="si">{</span><span class="n">gen_dataset_id</span><span class="p">(</span><span class="n">namespace</span><span class="p">,</span><span class="w"> </span><span class="n">dataset_name</span><span class="p">,</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">compatible_dataset_versions</span><span class="p">))</span><span class="si">}</span><span class="s2">."</span>
+                <span class="o">+</span> <span class="sa">f</span><span class="s2">" </span><span class="si">{</span><span class="n">dataset_id</span><span class="si">}</span><span class="s2"> will be FORCE download but you can download the latest compatible version of this dataset: </span><span class="si">{</span><span class="n">gen_dataset_id</span><span class="p">(</span><span class="n">namespace</span><span class="p">,</span><span class="w"> </span><span class="n">dataset_name</span><span class="p">,</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">compatible_dataset_versions</span><span class="p">))</span><span class="si">}</span><span class="s2">."</span><span class="p">,</span>
+                <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
             <span class="p">)</span>
 
     <span class="c1"># 5. Warning to recommend downloading the latest compatible version of the dataset</span>
     <span class="k">elif</span> <span class="n">dataset_version</span> <span class="o">&lt;</span> <span class="nb">max</span><span class="p">(</span><span class="n">compatible_dataset_versions</span><span class="p">):</span>
         <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"We recommend you install a higher dataset version available and compatible with your local installed Minari version: </span><span class="si">{</span><span class="n">dataset_versionless</span><span class="si">}</span><span class="s2">-v</span><span class="si">{</span><span class="nb">max</span><span class="p">(</span><span class="n">compatible_dataset_versions</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
+            <span class="sa">f</span><span class="s2">"We recommend you install a higher dataset version available and compatible with your local installed Minari version: </span><span class="si">{</span><span class="n">dataset_versionless</span><span class="si">}</span><span class="s2">-v</span><span class="si">{</span><span class="nb">max</span><span class="p">(</span><span class="n">compatible_dataset_versions</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span><span class="p">,</span>
+            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
         <span class="p">)</span>
 
     <span class="n">file_path</span> <span class="o">=</span> <span class="n">get_dataset_path</span><span class="p">(</span><span class="n">dataset_id</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">file_path</span><span class="p">):</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">force_download</span><span class="p">:</span>
             <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"Skipping Download. Dataset </span><span class="si">{</span><span class="n">dataset_id</span><span class="si">}</span><span class="s2"> found locally at </span><span class="si">{</span><span class="n">file_path</span><span class="si">}</span><span class="s2">, Use force_download=True to download the dataset again.</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="sa">f</span><span class="s2">"Skipping Download. Dataset </span><span class="si">{</span><span class="n">dataset_id</span><span class="si">}</span><span class="s2"> found locally at </span><span class="si">{</span><span class="n">file_path</span><span class="si">}</span><span class="s2">, Use force_download=True to download the dataset again.</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span>
+                <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
             <span class="p">)</span>
             <span class="k">return</span>
 
@@ -1469,11 +1473,11 @@
 <div class="viewcode-block" id="list_remote_datasets">
 <a class="viewcode-back" href="../../../../api/minari_functions/#minari.list_remote_datasets">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">list_remote_datasets</span><span class="p">(</span>
-    <span class="n">remote_path</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">prefix</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">remote_path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">latest_version</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">compatible_minari_version</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]:</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]:</span>
 <span class="w">    </span><span class="sd">"""Get the names and metadata of all the Minari datasets in the remote Farama server.</span>
 
 <span class="sd">    Args:</span>
@@ -1496,7 +1500,7 @@
 
     <span class="n">remote_datasets</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">max_version</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">dict</span><span class="p">)</span>
-    <span class="k">for</span> <span class="n">dataset_id</span><span class="p">,</span> <span class="n">metadata</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">dataset_ids</span><span class="p">,</span> <span class="n">remote_metadatas</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">dataset_id</span><span class="p">,</span> <span class="n">metadata</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">dataset_ids</span><span class="p">,</span> <span class="n">remote_metadatas</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
         <span class="n">supported_dataset</span> <span class="o">=</span> <span class="n">metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"minari_version"</span><span class="p">)</span> <span class="ow">in</span> <span class="n">supported_dataset_versions</span>
         <span class="k">if</span> <span class="n">compatible_minari_version</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">supported_dataset</span><span class="p">:</span>
             <span class="k">continue</span>

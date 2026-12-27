@@ -83,7 +83,7 @@ environment. Review those arguments before recovering an unfamiliar dataset.
 * **Returns:**
   **environment** – Gymnasium environment
 
-### minari.MinariDataset.update_dataset_from_buffer(self, buffer: List[[EpisodeBuffer](../data_collector/episode_buffer.md#minari.data_collector.EpisodeBuffer)])
+### minari.MinariDataset.update_dataset_from_buffer(self, buffer: list[[EpisodeBuffer](../data_collector/episode_buffer.md#minari.data_collector.EpisodeBuffer)])
 
 Additional data can be added to the Minari Dataset from a list of episode dictionary buffers.
 

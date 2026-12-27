@@ -28,6 +28,6 @@ The `terminated` value returned by the environment after performing the action.
 
 The `truncated` value returned by the environment after performing the action.
 
-#### StepData.info *: Dict[str, Any]*
+#### StepData.info *: dict[str, Any]*
 
 The `info` dictionary returned by the environment after performing the action.

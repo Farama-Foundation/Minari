@@ -11,7 +11,7 @@ edit the observation, action, reward, termination, truncation, or info returns.
 
 ### Methods
 
-### minari.StepDataCallback.\_\_call_\_(self, env: Env, obs: Any, info: Dict[str, Any], action: Any | None = None, rew: Any | None = None, terminated: bool | None = None, truncated: bool | None = None) → [StepData](../minari_dataset/step_data.md#minari.StepData)
+### minari.StepDataCallback.\_\_call_\_(self, env: Env, obs: Any, info: dict[str, Any], action: Any | None = None, rew: Any | None = None, terminated: bool | None = None, truncated: bool | None = None) → [StepData](../minari_dataset/step_data.md#minari.StepData)
 
 Callback method.
 

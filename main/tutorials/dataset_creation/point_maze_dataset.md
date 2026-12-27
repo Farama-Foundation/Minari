@@ -73,7 +73,7 @@ such as:
 
 The keys of this dictionary are the current state of the agent and the values the next state of the wapoint path.
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 61-169 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 61-164 -->
 ```Python
 UP = 0
 DOWN = 1
@@ -171,18 +171,13 @@ class QIteration:
 
     def _check_valid_cell(self, cell):
         # Out of map bounds
-        if cell[0] >= self.maze.map_length:
-            return False
-        elif cell[1] >= self.maze.map_width:
+        if cell[0] >= self.maze.map_length or cell[1] >= self.maze.map_width:
             return False
         # Wall collision
-        elif self.maze.maze_map[cell[0]][cell[1]] == 1:
-            return False
-        else:
-            return True
+        return self.maze.maze_map[cell[0]][cell[1]] != 1
 ```
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 170-236 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 165-231 -->
 
 ## Waypoint Controller
 
@@ -263,7 +258,7 @@ $$
 Each target position in the waypoint trajectory is converted from discrete to a continuous value and we also add some noise to
 the $x$ and $y$ coordinates to add more variance in the trajectories generated for the offline dataset.
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 236-318 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 231-313 -->
 ```Python
 class WaypointController:
     """Agent controller to follow waypoints in the maze.
@@ -271,7 +266,7 @@ class WaypointController:
     Inspired by https://github.com/Farama-Foundation/D4RL/blob/master/d4rl/pointmaze/waypoint_controller.py
     """
 
-    def __init__(self, maze, gains={"p": 10.0, "d": -1.0}, waypoint_threshold=0.1):
+    def __init__(self, maze, gains={"p": 10.0, "d": -1.0}, waypoint_threshold=0.1):  # noqa: B006
         self.global_target_xy = np.empty(2)
         self.maze = maze
 
@@ -345,7 +340,7 @@ class WaypointController:
         return action
 ```
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 319-331 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 314-326 -->
 
 ## Modified StepDataCallback
 
@@ -358,7 +353,7 @@ agent returns `success=True` in the `'infos'` item.
 In the [`minari.StepDataCallback`](../../api/data_collector/step_data_callback.md#minari.StepDataCallback) we can add new keys to infos that we would also want to save in our Minari dataset. For example in this
 case we will be generating new hdf5 datasets `qpos`, `qvel`, and `goal` in the `infos` subgroup of each episode group.
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 331-359 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 326-354 -->
 ```Python
 class PointMazeStepDataCallback(StepDataCallback):
     """Add environment state information to 'infos'.
@@ -386,7 +381,7 @@ class PointMazeStepDataCallback(StepDataCallback):
         return step_data
 ```
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 360-367 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 355-362 -->
 
 ## Collect Data and Create Minari Dataset
 
@@ -395,7 +390,7 @@ the [`minari.DataCollector`](../../api/data_collector.md#minari.DataCollector) w
 as our policy. For the tutorial, we collect 10,000 transitions. Thus, we initialize the environment with `max_episode_steps=10,000` since that’s the total amount of steps we want to
 collect for our dataset and we don’t want the environment to get `truncated` during the data collection due to a time limit.
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 367-408 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 362-403 -->
 ```Python
 dataset_name = "pointmaze/umaze-v0"
 total_steps = 10_000
@@ -436,7 +431,7 @@ dataset = collector_env.create_dataset(
 )
 ```
 
-<!-- GENERATED FROM PYTHON SOURCE LINES 409-417 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 404-412 -->
 
 ## References
 

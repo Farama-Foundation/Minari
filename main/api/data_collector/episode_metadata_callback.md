@@ -12,7 +12,7 @@ passed to the DataCollector wrapper to the episode_metadata_callback argument.
 
 ### Methods
 
-### minari.EpisodeMetadataCallback.\_\_call_\_(self, episode: Dict) → Dict
+### minari.EpisodeMetadataCallback.\_\_call_\_(self, episode: dict) → dict
 
 Callback method.
 

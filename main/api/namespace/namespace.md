@@ -22,7 +22,7 @@ Note: The namespace API is an experimental feature and may change in future rele
 
 ## Get Local Namespace Metadata
 
-### minari.namespace.get_namespace_metadata(namespace: str) → Dict[str, Any]
+### minari.namespace.get_namespace_metadata(namespace: str) → dict[str, Any]
 
 Load local namespace metadata.
 
@@ -64,7 +64,7 @@ Note: The namespace API is an experimental feature and may change in future rele
 
 ## List Namespaces
 
-### minari.namespace.list_local_namespaces() → List[str]
+### minari.namespace.list_local_namespaces() → list[str]
 
 Get the names of the namespaces in the local database.
 
@@ -73,7 +73,7 @@ Note: The namespace API is an experimental feature and may change in future rele
 * **Returns:**
   **List[str]** – names of all local namespaces.
 
-### minari.namespace.list_remote_namespaces(remote_path: str | None = None) → List[str]
+### minari.namespace.list_remote_namespaces(remote_path: str | None = None) → list[str]
 
 Get the names of the namespaces in the remote server.
 
