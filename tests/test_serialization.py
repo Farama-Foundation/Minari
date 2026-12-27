@@ -84,6 +84,41 @@ def test_discrete_keeps_its_dtype(dtype):
     assert reconstructed == space
 
 
+@pytest.mark.parametrize("to_string", [False, True])
+def test_multi_discrete_without_start(monkeypatch, to_string):
+    """Exercise the Gymnasium 0.28 API on newer versions too."""
+    space = spaces.MultiDiscrete([[2, 3], [4, 5]], dtype=np.int32)
+    monkeypatch.delattr(space, "start", raising=False)
+    monkeypatch.setattr("minari.serialization._MULTI_DISCRETE_ACCEPTS_START", False)
+
+    metadata = serialize_space(space, to_string=to_string)
+    reconstructed = deserialize_space(metadata)
+
+    if not to_string:
+        assert isinstance(metadata, dict)
+        assert metadata["start"] == [[0, 0], [0, 0]]
+    assert isinstance(reconstructed, spaces.MultiDiscrete)
+    np.testing.assert_array_equal(reconstructed.nvec, space.nvec)
+    assert reconstructed.dtype == space.dtype
+    assert serialize_space(reconstructed, to_string=to_string) == metadata
+
+
+def test_multi_discrete_nonzero_start(monkeypatch):
+    metadata = {
+        "type": "MultiDiscrete",
+        "dtype": "int32",
+        "nvec": [2, 3],
+        "start": [-1, 5],
+    }
+    if hasattr(spaces.MultiDiscrete([2, 3]), "start"):
+        space = deserialize_space(metadata)
+        assert serialize_space(space, to_string=False) == metadata
+
+    monkeypatch.setattr("minari.serialization._MULTI_DISCRETE_ACCEPTS_START", False)
+    with pytest.raises(ValueError, match="non-zero start"):
+        deserialize_space(metadata)
+
+
 @pytest.mark.parametrize("space_type", ["Graph", "Sequence", "OneOf"])
 def test_space_deserialize_unsupported(space_type):
     """Deserializing an unregistered type reports it the way serializing does.

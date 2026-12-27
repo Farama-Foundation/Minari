@@ -15,6 +15,9 @@ from gymnasium import spaces
 _DISCRETE_ACCEPTS_DTYPE = (
     "dtype" in inspect.signature(spaces.Discrete.__init__).parameters
 )
+_MULTI_DISCRETE_ACCEPTS_START = (
+    "start" in inspect.signature(spaces.MultiDiscrete.__init__).parameters
+)
 
 
 @singledispatch
@@ -60,7 +63,11 @@ def _serialize_multi_discrete(
     result["type"] = "MultiDiscrete"
     result["dtype"] = str(space.dtype)
     result["nvec"] = space.nvec.tolist()
-    result["start"] = space.start.tolist()
+    # Gymnasium 0.28 only has zero-based MultiDiscrete spaces.
+    if _MULTI_DISCRETE_ACCEPTS_START:
+        result["start"] = space.start.tolist()
+    else:
+        result["start"] = np.zeros_like(space.nvec).tolist()
 
     if to_string:
         result = json.dumps(result)
@@ -143,6 +150,7 @@ class type_value_dispatch:
 
 @type_value_dispatch
 def deserialize_space(space_dict: Dict) -> spaces.Space:
+    """Restore a space, rejecting non-zero MultiDiscrete starts on Gymnasium 0.28."""
     raise NotImplementedError(
         f"No deserialization method available for {space_dict['type']}"
     )
@@ -199,11 +207,17 @@ def _deserialize_discrete(space_dict: Dict) -> spaces.Discrete:
 @deserialize_space.register("MultiDiscrete")
 def _deserialize_multi_discrete(space_dict: Dict) -> spaces.MultiDiscrete:
     assert space_dict["type"] == "MultiDiscrete"
-    return spaces.MultiDiscrete(
-        nvec=space_dict["nvec"],
-        dtype=space_dict["dtype"],
-        start=space_dict["start"],
-    )
+    nvec = space_dict["nvec"]
+    dtype = space_dict["dtype"]
+    start = space_dict["start"]
+    if _MULTI_DISCRETE_ACCEPTS_START:
+        return spaces.MultiDiscrete(nvec=nvec, dtype=dtype, start=start)
+    if np.any(start):
+        raise ValueError(
+            "A MultiDiscrete space with a non-zero start requires Gymnasium "
+            f"0.29.0 or later, but {gymnasium.__version__} is installed."
+        )
+    return spaces.MultiDiscrete(nvec=nvec, dtype=dtype)
 
 
 @deserialize_space.register("MultiBinary")
