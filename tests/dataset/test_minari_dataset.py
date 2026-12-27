@@ -383,6 +383,46 @@ def test_update_dataset_from_buffer(
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
+def test_update_dataset_from_buffer_appending_to_episode(
+    data_format, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("MINARI_DATASETS_PATH", str(tmp_path))
+    space = gym.spaces.Box(-1, 1, (1,), np.float32)
+
+    def buffer(num_steps, num_observations, id=None):
+        return EpisodeBuffer(
+            id=id,
+            observations=np.zeros((num_observations, 1), np.float32),
+            actions=np.zeros((num_steps, 1), np.float32),
+            rewards=[1.0] * num_steps,
+            terminations=[False] * num_steps,
+            truncations=[False] * num_steps,
+        )
+
+    dataset = minari.create_dataset_from_buffers(
+        "dummy-append-test-v0",
+        [buffer(3, 4), buffer(3, 4)],
+        observation_space=space,
+        action_space=space,
+        data_format=data_format,
+    )
+
+    # Append to a stored episode and add a new one in the same call.
+    dataset.update_dataset_from_buffer([buffer(2, 2, id=0), buffer(1, 2)])
+
+    np.testing.assert_array_equal(dataset.episode_indices, [0, 1, 2])
+    assert [len(episode.rewards) for episode in dataset] == [5, 3, 1]
+    assert dataset.total_steps == 9
+
+    # Appending to an episode outside a filtered view does not add it to the view.
+    filtered = dataset.filter_episodes(lambda episode: episode.id == 1)
+    filtered.update_dataset_from_buffer([buffer(1, 1, id=0)])
+
+    np.testing.assert_array_equal(filtered.episode_indices, [1])
+    assert filtered.total_steps == 3
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
 def test_unregistered_env(data_format):
     dataset_id = "dummy-test-v0"
 

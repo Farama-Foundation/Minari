@@ -337,8 +337,9 @@ class MinariDataset:
         """
         first_id = self.storage.total_episodes
         self.storage.update_episodes(buffer)
+        # A buffer with the id of a stored episode appends to it, adding no episode.
         self.episode_indices = np.append(
-            self.episode_indices, first_id + np.arange(len(buffer))
+            self.episode_indices, np.arange(first_id, self.storage.total_episodes)
         )
 
     def __iter__(self):
