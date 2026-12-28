@@ -120,7 +120,11 @@ def _get_common_evaluation_metadata(datasets: list[MinariDataset]) -> dict[str, 
     """Return the evaluation env spec and reference scores that all datasets share."""
     keys = ["eval_env_spec", "ref_min_score", "ref_max_score"]
     metadata = [dataset.storage.metadata for dataset in datasets]
-    eval_env_specs = [dataset._eval_env_spec for dataset in datasets]
+    # `recover_environment` evaluates in `env_spec` when there is no `eval_env_spec`
+    eval_env_specs = [
+        dataset.env_spec if dataset._eval_env_spec is None else dataset._eval_env_spec
+        for dataset in datasets
+    ]
     if any(spec != eval_env_specs[0] for spec in eval_env_specs):
         # reference scores only apply to the environment they were measured in
         different = keys
@@ -130,17 +134,21 @@ def _get_common_evaluation_metadata(datasets: list[MinariDataset]) -> dict[str, 
             for key in keys[1:]
             if any(data.get(key) != metadata[0].get(key) for data in metadata)
         ]
-    if different:
+    # the first stored value of each key; not all datasets need an `eval_env_spec`
+    stored = {
+        key: data[key]
+        for key in keys
+        for data in reversed(metadata)
+        if data.get(key) is not None
+    }
+    dropped = [key for key in different if key in stored]
+    if dropped:
         warnings.warn(
             "The datasets to combine have different evaluation environments or "
-            f"reference scores. The combined dataset does not store {different}.",
+            f"reference scores. The combined dataset does not store {dropped}.",
             stacklevel=3,
         )
-    return {
-        key: metadata[0][key]
-        for key in keys
-        if key not in different and metadata[0].get(key) is not None
-    }
+    return {key: value for key, value in stored.items() if key not in different}
 
 
 def combine_datasets(datasets_to_combine: list[MinariDataset], new_dataset_id: str):
@@ -158,6 +166,7 @@ def combine_datasets(datasets_to_combine: list[MinariDataset], new_dataset_id: s
     The evaluation environment spec and the reference scores are kept if they are
     the same in all datasets. Otherwise they are left out with a warning. If the
     evaluation environments differ, the reference scores are left out too.
+    A dataset without an evaluation environment is compared by its `env_spec`.
 
     Args:
         datasets_to_combine (list[MinariDataset]): list of datasets to be combined
