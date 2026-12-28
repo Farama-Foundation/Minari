@@ -104,9 +104,17 @@ class HDF5Storage(MinariStorage):
             return tuple(result)
         elif isinstance(space, gym.spaces.Dict):
             assert isinstance(hdf_ref, h5py.Group)
+            stored_keys = set(hdf_ref.keys())
+            space_keys = set(space.spaces.keys())
+            if stored_keys != space_keys:
+                raise ValueError(
+                    f"The fields stored at {hdf_ref.name} do not match the Dict space: "
+                    f"missing {sorted(space_keys - stored_keys)}, "
+                    f"unexpected {sorted(stored_keys - space_keys)}"
+                )
             result = {}
-            for key in hdf_ref.keys():
-                result[key] = self._decode_space(hdf_ref[key], space.spaces[key])
+            for key, subspace in space.spaces.items():
+                result[key] = self._decode_space(hdf_ref[key], subspace)
             return result
         elif isinstance(space, gym.spaces.Text):
             assert isinstance(hdf_ref, h5py.Dataset)

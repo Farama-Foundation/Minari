@@ -189,6 +189,104 @@ def test_dict_space_order_survives_storage_reload(tmp_dataset_dir, data_format):
         )
 
 
+def _assert_key_order(value, space):
+    if isinstance(space, spaces.Dict):
+        assert list(value.keys()) == list(space.spaces.keys())
+        for key, subspace in space.spaces.items():
+            _assert_key_order(value[key], subspace)
+    elif isinstance(space, spaces.Tuple):
+        for subvalue, subspace in zip(value, space.spaces):
+            _assert_key_order(subvalue, subspace)
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_dict_space_order_survives_episode_read(tmp_dataset_dir, data_format):
+    nested = spaces.Dict(
+        OrderedDict(
+            [
+                ("velocity", spaces.Box(-1, 1, shape=(1,))),
+                ("position", spaces.Box(-1, 1, shape=(2,))),
+            ]
+        )
+    )
+    observation_space = spaces.Dict(
+        OrderedDict(
+            [
+                ("velocity", spaces.Box(-1, 1, shape=(1,))),
+                ("position", nested),
+                ("camera", spaces.Tuple((nested, spaces.Discrete(3)))),
+            ]
+        )
+    )
+    action_space = spaces.Dict(
+        OrderedDict([("throttle", spaces.Discrete(3)), ("brake", nested)])
+    )
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=observation_space,
+        action_space=action_space,
+        data_format=data_format,
+    )
+    storage.update_episodes(
+        [_generate_episode_buffer(observation_space, action_space, length=5)]
+    )
+
+    episode = next(iter(storage.get_episodes([0])))
+
+    _assert_key_order(episode["observations"], observation_space)
+    _assert_key_order(episode["actions"], action_space)
+
+
+_FIELD = spaces.Box(-1, 1, shape=(1,))
+
+
+@pytest.mark.parametrize(
+    "declared_space, stored_space, message",
+    [
+        pytest.param(
+            spaces.Dict({"xyz": _FIELD}),
+            spaces.Dict({"xyz": _FIELD, "extra": _FIELD}),
+            r"observations do not match the Dict space: missing \[\], unexpected \['extra'\]",
+            id="unexpected",
+        ),
+        pytest.param(
+            spaces.Dict({"xyz": _FIELD, "extra": _FIELD}),
+            spaces.Dict({"xyz": _FIELD}),
+            r"observations do not match the Dict space: missing \['extra'\], unexpected \[\]",
+            id="missing",
+        ),
+        pytest.param(
+            spaces.Dict({"outer": spaces.Dict({"xyz": _FIELD})}),
+            spaces.Dict({"outer": spaces.Dict({"xyz": _FIELD, "extra": _FIELD})}),
+            r"outer do not match the Dict space: missing \[\], unexpected \['extra'\]",
+            id="nested_unexpected",
+        ),
+        pytest.param(
+            spaces.Dict({"outer": spaces.Dict({"xyz": _FIELD, "extra": _FIELD})}),
+            spaces.Dict({"outer": spaces.Dict({"xyz": _FIELD})}),
+            r"outer do not match the Dict space: missing \['extra'\], unexpected \[\]",
+            id="nested_missing",
+        ),
+    ],
+)
+def test_hdf5_episode_fields_must_match_dict_space(
+    tmp_dataset_dir, declared_space, stored_space, message
+):
+    action_space = spaces.Discrete(3)
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=declared_space,
+        action_space=action_space,
+        data_format="hdf5",
+    )
+    storage.update_episodes(
+        [_generate_episode_buffer(stored_space, action_space, length=5)]
+    )
+
+    with pytest.raises(ValueError, match=message):
+        next(iter(storage.get_episodes([0])))
+
+
 @pytest.mark.parametrize("data_format", get_storage_keys())
 @pytest.mark.parametrize(
     "observation_space",
