@@ -346,6 +346,7 @@ class MinariStorage(ABC):
             episodes (Iterable[EpisodeBuffer]): list of episodes buffer.
             They must contain the keys specified in EpsiodeData dataclass, except for `id` which is optional.
             If `id` is specified and exists, the new data is appended to the one in the storage.
+            For Arrow and Parquet, each JPEG frame must match the shape of its observation or action space.
         """
         ...
 

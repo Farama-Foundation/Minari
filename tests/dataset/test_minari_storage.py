@@ -1473,8 +1473,9 @@ def test_hdf5_append_with_unsupported_info_changes_nothing(tmp_path, stored, bad
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
-def test_append_rejects_images_of_another_size(tmp_path, data_format):
-    """Images that can't be read together with the stored ones are rejected."""
+@pytest.mark.parametrize("height, width", [(16, 16), (1, 32)])
+def test_append_rejects_images_of_another_size(tmp_path, data_format, height, width):
+    """Reject mismatched image sizes even when NumPy could broadcast them."""
     image_space = spaces.Box(0, 255, (32, 32, 3), np.uint8)
     box = spaces.Box(-10, 10, (1,), np.float32)
     path = tmp_path / "dataset"
@@ -1489,7 +1490,7 @@ def test_append_rejects_images_of_another_size(tmp_path, data_format):
             [
                 replace(
                     _make_steps(1, np.array([2.0]), id=0),
-                    observations=images[:1, :16, :16],
+                    observations=images[:1, :height, :width],
                 )
             ]
         )
