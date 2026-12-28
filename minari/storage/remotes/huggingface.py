@@ -1,15 +1,16 @@
 import json
 import os
 import warnings
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable, Optional, Tuple
+from typing import Any
 
 
 try:
     from huggingface_hub import HfApi
     from huggingface_hub.errors import EntryNotFoundError
 except ImportError:
-    raise ImportError(
+    raise ImportError(  # noqa: B904
         'huggingface_hub is not installed. Please install it using `pip install "minari[hf]"`'
     )
 
@@ -22,12 +23,11 @@ _NAMESPACE_METADATA_FILENAME = "namespace_metadata.json"
 
 
 class HuggingFaceStorage(CloudStorage):
-
-    def __init__(self, name: str, token: Optional[str] = None) -> None:
+    def __init__(self, name: str, token: str | None = None) -> None:
         self.name = name
         self._api = HfApi(token=token)
 
-    def _decompose_path(self, path: str) -> Tuple[str, str]:
+    def _decompose_path(self, path: str) -> tuple[str, str]:
         root, *rem = path.split("/")
         return root, "/".join(rem)
 
@@ -104,7 +104,7 @@ class HuggingFaceStorage(CloudStorage):
             repo_type="dataset",
         )
 
-    def list_datasets(self, prefix: Optional[str] = None) -> Iterable[str]:
+    def list_datasets(self, prefix: str | None = None) -> Iterable[str]:
         if prefix is not None:
             group_name, _ = self._decompose_path(prefix)
         else:
@@ -126,10 +126,13 @@ class HuggingFaceStorage(CloudStorage):
                         filename=f"data/{METADATA_FILE_NAME}",
                         repo_type="dataset",
                     )
-                    if group_info.id.startswith(prefix):
-                        yield group_info.id
+                    dataset_id = group_info.id.split("/", 1)[1]
+                    if dataset_id.startswith(prefix):
+                        yield dataset_id
                 except Exception:
-                    warnings.warn(f"Skipping {group_info.id} as it is malformed.")
+                    warnings.warn(
+                        f"Skipping {group_info.id} as it is malformed.", stacklevel=2
+                    )
             else:
                 with open(repo_metadata) as f:
                     namespace_metadata = json.load(f)

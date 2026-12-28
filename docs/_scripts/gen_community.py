@@ -4,8 +4,7 @@ import os
 import pathlib
 import re
 import warnings
-from collections import defaultdict
-from typing import OrderedDict
+from collections import OrderedDict, defaultdict
 
 import yaml
 from gen_dataset_md import (
@@ -170,7 +169,9 @@ def _generate_dataset_group_pages(group_entry):
     display_name = group_entry.get("display_name", "")
 
     if not dataset_group:
-        warnings.warn(f"Skipping group entry without dataset_group: {group_entry}")
+        warnings.warn(
+            f"Skipping group entry without dataset_group: {group_entry}", stacklevel=2
+        )
         return None
 
     remote_path, prefix = _parse_dataset_group(dataset_group)
@@ -183,7 +184,7 @@ def _generate_dataset_group_pages(group_entry):
         )
 
         if not remote_datasets:
-            warnings.warn(f"No datasets found in {dataset_group}")
+            warnings.warn(f"No datasets found in {dataset_group}", stacklevel=2)
             return None
 
         # Create group folder under community/
@@ -304,8 +305,8 @@ def _get_group_info(group_entry) -> dict:
 
 
 def generate_community_page(
-    yaml_path=DATASET_FOLDER.joinpath("community", "community.yaml"),
-    out_md=DATASET_FOLDER.joinpath("community", "index.md"),
+    yaml_path=DATASET_FOLDER / "community" / "community.yaml",
+    out_md=DATASET_FOLDER / "community" / "index.md",
 ):
     if not os.path.exists(yaml_path):
         raise FileNotFoundError(f"YAML file not found: {yaml_path}")

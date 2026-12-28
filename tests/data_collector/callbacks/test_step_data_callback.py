@@ -77,7 +77,7 @@ def test_data_collector_step_data_callback(data_format, register_dummy_envs):
     num_episodes = 10
 
     env.reset(seed=42)
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
         while not terminated and not truncated:
@@ -127,7 +127,7 @@ def test_data_collector_step_data_callback_info_correction(
     num_episodes = 10
 
     env.reset(seed=42)
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
         while not terminated and not truncated:

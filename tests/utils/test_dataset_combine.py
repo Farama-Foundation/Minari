@@ -28,7 +28,7 @@ def test_combine_image_encoding(data_format, encodings):
     other_format = formats[(formats.index(data_format) + 1) % len(formats)]
     datasets = []
     for index, (jpeg_encoding, source_format) in enumerate(
-        zip(encodings, (data_format, other_format))
+        zip(encodings, (data_format, other_format), strict=False)
     ):
         buffer = EpisodeBuffer(
             observations=list(rng.integers(256, size=(2, 32, 32, 3), dtype=np.uint8)),
@@ -51,7 +51,7 @@ def test_combine_image_encoding(data_format, encodings):
 
     combine_datasets(datasets, "combined-images-v0")
     combined = minari.load_dataset("combined-images-v0")
-    assert combined.storage.FORMAT == data_format
+    assert data_format == combined.storage.FORMAT
     assert combined.storage.jpeg_encoding is all(encodings)
 
     for source_dataset, copied in zip(datasets, combined, strict=True):
@@ -123,7 +123,7 @@ def test_combine_datasets():
 
     test_datasets = []
     for dataset_id, max_episode_steps, data_format in zip(
-        test_datasets_ids, test_max_episode_steps, data_formats
+        test_datasets_ids, test_max_episode_steps, data_formats, strict=False
     ):
         env = gym.make("CartPole-v1", max_episode_steps=max_episode_steps)
         assert env.spec is not None
@@ -287,7 +287,7 @@ def test_combine_accepts_matching_spaces(data_format, env):
     assert combined.total_episodes == 2
     assert combined.total_steps == 2
     assert combined.env_spec == datasets[0].env_spec
-    for original, episode in zip(datasets, combined):
+    for original, episode in zip(datasets, combined, strict=False):
         assert data_equivalence(original[0].observations, episode.observations)
         assert data_equivalence(original[0].actions, episode.actions)
         assert combined.observation_space.contains(episode.observations[0])
@@ -309,7 +309,7 @@ def test_combine_accepts_matching_nested_spaces(data_format, register_dummy_envs
     combined = combine_datasets(datasets, new_dataset_id="combined-v0")
 
     assert combined.total_episodes == 2
-    for original, episode in zip(datasets, combined):
+    for original, episode in zip(datasets, combined, strict=False):
         assert data_equivalence(original[0].observations, episode.observations)
         assert data_equivalence(original[0].actions, episode.actions)
 
@@ -347,7 +347,9 @@ def test_combine_dataset_views(data_format, selection):
         assert result.total_steps == sum(len(episode) for episode in expected_episodes)
         episodes = list(result.iterate_episodes())
         assert len(episodes) == len(expected_episodes)
-        for index, (actual, expected) in enumerate(zip(episodes, expected_episodes)):
+        for index, (actual, expected) in enumerate(
+            zip(episodes, expected_episodes, strict=False)
+        ):
             assert actual.id == index
             for field in (
                 "observations",

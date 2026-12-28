@@ -3,17 +3,15 @@ import pytest
 
 
 pytest.importorskip("torchrl")
-from torchrl.data.datasets.minari_data import MinariExperienceReplay  # noqa: E402
+from torchrl.data.datasets.minari_data import MinariExperienceReplay
 
 
 def test_torch_minari_experience_replay():
-    """
-    Tests creation of the torchrl MinariExperienceReplay object.
+    """Tests creation of the torchrl MinariExperienceReplay object.
 
     According to their documentation, torchrl uses the MinariExperienceReplay
     object as a way to download datasets from the remote Farama server.
     """
-
     batch_size = 32
     dataset = MinariExperienceReplay("D4RL/door/human-v2", batch_size=batch_size)
 

@@ -1,6 +1,3 @@
-from typing import Dict
-
-
 class EpisodeMetadataCallback:
     """Callback to full episode after saving to hdf5 file as a group.
 
@@ -9,7 +6,7 @@ class EpisodeMetadataCallback:
     passed to the DataCollector wrapper to the `episode_metadata_callback` argument.
     """
 
-    def __call__(self, episode: Dict) -> Dict:
+    def __call__(self, episode: dict) -> dict:
         """Callback method.
 
         Override this method to add custom attribute metadata to the episode group.

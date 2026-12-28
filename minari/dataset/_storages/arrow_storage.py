@@ -3,8 +3,9 @@ from __future__ import annotations
 import io
 import json
 import pathlib
+from collections.abc import Iterable, Sequence
 from itertools import zip_longest
-from typing import Any, Dict, Iterable, Optional, Sequence
+from typing import Any
 
 import gymnasium as gym
 import numpy as np
@@ -15,7 +16,7 @@ try:
     import pyarrow as pa
     import pyarrow.dataset as ds
 except ImportError:
-    raise ImportError(
+    raise ImportError(  # noqa: B904
         'pyarrow is not installed. Please install it using `pip install "minari[arrow]"`'
     )
 
@@ -48,8 +49,21 @@ class ArrowStorage(MinariStorage):
     ) -> MinariStorage:
         return cls(data_path, observation_space, action_space, jpeg_encoding)
 
+    def _write_episode_metadata(self, episode_id: str, new_metadata: dict) -> None:
+        """Merge one episode's metadata without scanning the entire dataset."""
+        metadata_path = self.data_path.joinpath(episode_id, "metadata.json")
+
+        metadata = {}
+        if metadata_path.exists():
+            with open(metadata_path) as file:
+                metadata = json.load(file)
+        metadata.update(new_metadata)
+        encoded_metadata = json.dumps(metadata, cls=NumpyEncoder)
+        with open(metadata_path, "w") as file:
+            file.write(encoded_metadata)
+
     def update_episode_metadata(
-        self, metadatas: Iterable[Dict], episode_indices: Optional[Iterable] = None
+        self, metadatas: Iterable[dict], episode_indices: Iterable | None = None
     ):
         if episode_indices is None:
             episode_indices = range(self.total_episodes)
@@ -62,131 +76,174 @@ class ArrowStorage(MinariStorage):
                 raise ValueError("Metadatas and episode_indices have different lengths")
 
             assert isinstance(new_metadata, dict)
-            metadata_path = self.data_path.joinpath(str(episode_id), "metadata.json")
-
-            metadata = {}
-            if metadata_path.exists():
-                with open(metadata_path) as file:
-                    metadata = json.load(file)
-            metadata.update(new_metadata)
-            with open(metadata_path, "w") as file:
-                json.dump(metadata, file, cls=NumpyEncoder)
+            self._write_episode_metadata(str(episode_id), new_metadata)
 
         self.update_metadata({"dataset_size": self.get_size()})
 
-    def get_episode_metadata(self, episode_indices: Iterable[int]) -> Iterable[Dict]:
+    def get_episode_metadata(self, episode_indices: Iterable[int]) -> Iterable[dict]:
         for episode_id in episode_indices:
             metadata_path = self.data_path.joinpath(str(episode_id), "metadata.json")
             with open(metadata_path) as file:
                 yield json.load(file)
 
+    def _read_episode(self, ep_id: int) -> pa.RecordBatch:
+        # Read the whole episode as one batch: scanner batches have a
+        # fixed maximum size and would split long episodes. A single
+        # episode is small, so a thread pool costs more than it saves.
+        table = ds.dataset(
+            f"{self.data_path}/{ep_id}",
+            format=self.FORMAT,
+            ignore_prefixes=["_", ".", "metadata.json"],
+        ).to_table(use_threads=False)
+        batches = table.combine_chunks().to_batches()
+        # combine_chunks leaves a binary column split when it holds more
+        # than 2 GiB, so the episode would not fit in one batch.
+        if len(batches) != 1:
+            raise ValueError(
+                f"Episode {ep_id} has a column too large to read as one "
+                f"batch ({len(batches)} batches)."
+            )
+        return batches[0]
+
+    def _decode_episode(self, id: int, episode: pa.RecordBatch) -> dict:
+        return {
+            "id": id,
+            "observations": _decode_space(
+                self.observation_space,
+                episode["observations"],
+                jpeg_encoding=self._read_jpeg_encoding,
+            ),
+            "actions": _decode_space(
+                self.action_space,
+                episode["actions"][:-1],
+                jpeg_encoding=self._read_jpeg_encoding,
+            ),
+            "rewards": np.asarray(episode["rewards"])[:-1],
+            "terminations": np.asarray(episode["terminations"])[:-1],
+            "truncations": np.asarray(episode["truncations"])[:-1],
+            "infos": (
+                _decode_info(episode["infos"])
+                if "infos" in episode.column_names
+                else {}
+            ),
+        }
+
     def get_episodes(self, episode_indices: Iterable[int]) -> Iterable[dict]:
-        def _read_episode(ep_id):
-            # Read the whole episode as one batch: scanner batches have a
-            # fixed maximum size and would split long episodes. A single
-            # episode is small, so a thread pool costs more than it saves.
-            table = pa.dataset.dataset(
-                f"{self.data_path}/{ep_id}",
-                format=self.FORMAT,
-                ignore_prefixes=["_", ".", "metadata.json"],
-            ).to_table(use_threads=False)
-            batches = table.combine_chunks().to_batches()
-            # combine_chunks leaves a binary column split when it holds more
-            # than 2 GiB, so the episode would not fit in one batch.
-            if len(batches) != 1:
-                raise ValueError(
-                    f"Episode {ep_id} has a column too large to read as one "
-                    f"batch ({len(batches)} batches)."
-                )
-            return batches[0]
-
-        def _to_dict(id, episode):
-            return {
-                "id": id,
-                "observations": _decode_space(
-                    self.observation_space,
-                    episode["observations"],
-                    jpeg_encoding=self._jpeg_encoding,
-                ),
-                "actions": _decode_space(
-                    self.action_space,
-                    episode["actions"][:-1],
-                    jpeg_encoding=self._jpeg_encoding,
-                ),
-                "rewards": np.asarray(episode["rewards"])[:-1],
-                "terminations": np.asarray(episode["terminations"])[:-1],
-                "truncations": np.asarray(episode["truncations"])[:-1],
-                "infos": (
-                    _decode_info(episode["infos"])
-                    if "infos" in episode.column_names
-                    else {}
-                ),
-            }
-
-        return (_to_dict(ep_id, _read_episode(ep_id)) for ep_id in episode_indices)
+        return (
+            self._decode_episode(ep_id, self._read_episode(ep_id))
+            for ep_id in episode_indices
+        )
 
     def update_episodes(self, episodes: Iterable[EpisodeBuffer]):
         total_steps = self.total_steps
         total_episodes = self.total_episodes
-        for episode_data in episodes:
-            episode_id = (
-                episode_data.id if episode_data.id is not None else total_episodes
-            )
-            total_episodes = max(total_episodes, episode_id + 1)
-            observations = _encode_space(
-                self.observation_space,
-                episode_data.observations,
-                jpeg_encoding=self._jpeg_encoding,
-            )
-            rewards = np.asarray(episode_data.rewards).reshape(-1)
-            terminations = np.asarray(episode_data.terminations).reshape(-1)
-            truncations = np.asarray(episode_data.truncations).reshape(-1)
-            pad = len(observations) - len(rewards)
-            actions = _encode_space(
-                self._action_space,
-                episode_data.actions,
-                pad=pad,
-                jpeg_encoding=self._jpeg_encoding,
-            )
+        try:
+            for episode_data in episodes:
+                episode_id = (
+                    episode_data.id if episode_data.id is not None else total_episodes
+                )
+                metadata_path = self.data_path / str(episode_id) / "metadata.json"
+                appending = episode_id < total_episodes and metadata_path.exists()
+                observations = _encode_space(
+                    self.observation_space,
+                    episode_data.observations,
+                    jpeg_encoding=self._jpeg_encoding,
+                )
+                rewards = np.asarray(episode_data.rewards).reshape(-1)
+                terminations = np.asarray(episode_data.terminations).reshape(-1)
+                truncations = np.asarray(episode_data.truncations).reshape(-1)
+                # A stored episode already has its extra observation, so its padding row
+                # moves to the end of the appended steps.
+                pad = 1 if appending else len(observations) - len(rewards)
+                if appending and len(observations) != len(rewards):
+                    raise ValueError(
+                        f"Appending to episode {episode_id} needs one observation per step, "
+                        f"got {len(observations)} observations for {len(rewards)} steps."
+                    )
+                actions = _encode_space(
+                    self._action_space,
+                    episode_data.actions,
+                    pad=pad,
+                    jpeg_encoding=self._jpeg_encoding,
+                )
 
-            episode_batch = {
-                "episode_id": np.full(len(observations), episode_id, dtype=np.int32),
-                "observations": observations,
-                "actions": actions,
-                "rewards": np.pad(rewards, ((0, pad))),
-                "terminations": np.pad(terminations, ((0, pad))),
-                "truncations": np.pad(truncations, ((0, pad))),
-            }
-            if episode_data.infos:
-                episode_batch["infos"] = _encode_info(episode_data.infos)
-            episode_batch = pa.RecordBatch.from_pydict(episode_batch)
+                episode_batch = {
+                    "observations": observations,
+                    "actions": actions,
+                    "rewards": np.pad(rewards, ((0, pad))),
+                    "terminations": np.pad(terminations, ((0, pad))),
+                    "truncations": np.pad(truncations, ((0, pad))),
+                }
+                if episode_data.infos:
+                    episode_batch["infos"] = _encode_info(episode_data.infos)
 
-            total_steps += len(rewards)
-            ds.write_dataset(
-                episode_batch,
-                self.data_path,
-                format=self.FORMAT,
-                partitioning=["episode_id"],
-                existing_data_behavior="overwrite_or_ignore",
-                # Without this, threaded writes can store the chunks of a long
-                # episode out of order.
-                preserve_order=True,
+                episode_steps = len(rewards)
+                if appending:
+                    stored = self._read_episode(episode_id)
+                    if ("infos" in stored.column_names) != ("infos" in episode_batch):
+                        raise ValueError(
+                            "Can't append infos: the keys don't match the episode."
+                        )
+                    episode_steps += len(stored) - 1
+                    for name, values in episode_batch.items():
+                        stored_values = stored[name]
+                        if name not in ("observations", "infos"):
+                            stored_values = stored_values[:-1]
+                        episode_batch[name] = _concat_arrays(
+                            name, stored_values, values
+                        )
+
+                episode_batch["episode_id"] = np.full(
+                    episode_steps + pad, episode_id, dtype=np.int32
+                )
+                episode_batch = pa.RecordBatch.from_pydict(episode_batch)
+                if appending:
+                    # Fail before writing if the new steps can't be read back together
+                    # with the stored ones, for example images of another size.
+                    first_row = max(len(stored) - 2, 0)
+                    self._decode_episode(episode_id, episode_batch.slice(first_row))
+
+                episode_metadata: dict = {
+                    "id": episode_id,
+                    "total_steps": episode_steps,
+                }
+                if episode_data.seed is not None:
+                    episode_metadata["seed"] = episode_data.seed
+                if episode_data.options is not None:
+                    episode_metadata["options"] = episode_data.options
+                # Fail before writing the steps if the options can't be stored.
+                episode_metadata = json.loads(
+                    json.dumps(episode_metadata, cls=NumpyEncoder)
+                )
+                if appending:
+                    stored_metadata = next(
+                        iter(self.get_episode_metadata([episode_id]))
+                    )
+                    _keep_reset_metadata(episode_metadata, stored_metadata)
+
+                ds.write_dataset(
+                    episode_batch,
+                    self.data_path,
+                    format=self.FORMAT,
+                    partitioning=["episode_id"],
+                    existing_data_behavior="overwrite_or_ignore",
+                    # Without this, threaded writes can store the chunks of a long
+                    # episode out of order.
+                    preserve_order=True,
+                )
+
+                self._write_episode_metadata(str(episode_id), episode_metadata)
+                total_steps += len(rewards)
+                total_episodes = max(total_episodes, episode_id + 1)
+        finally:
+            # If an episode is rejected, still count the ones written before it.
+            self.update_metadata(
+                {
+                    "total_steps": total_steps,
+                    "total_episodes": total_episodes,
+                    "dataset_size": self.get_size(),
+                }
             )
-
-            episode_metadata: dict = {"id": episode_id, "total_steps": len(rewards)}
-            if episode_data.seed is not None:
-                episode_metadata["seed"] = episode_data.seed
-            if episode_data.options is not None:
-                episode_metadata["options"] = episode_data.options
-            self.update_episode_metadata([episode_metadata], [episode_id])
-
-        self.update_metadata(
-            {
-                "total_steps": total_steps,
-                "total_episodes": total_episodes,
-                "dataset_size": self.get_size(),
-            }
-        )
 
 
 class ParquetStorage(ArrowStorage):
@@ -200,6 +257,37 @@ class ParquetStorage(ArrowStorage):
         jpeg_encoding: bool = True,
     ):
         super().__init__(data_path, observation_space, action_space, jpeg_encoding)
+
+
+def _keep_reset_metadata(new: dict, stored: dict):
+    """Keep the stored seed and options, and raise a ValueError if the new ones differ."""
+    for name in ("seed", "options"):
+        if stored.get(name) in (None, {}):
+            continue
+        if new.pop(name, None) not in (None, {}, stored[name]):
+            raise ValueError(f"Can't append: the {name} doesn't match the episode.")
+
+
+def _check_keys(name: str, first: pa.DataType, second: pa.DataType):
+    # Arrow would fill the values of a missing key with nulls.
+    if pa.types.is_struct(first) or pa.types.is_struct(second):
+        first_fields = {f.name: f.type for f in first} if first.num_fields else {}
+        second_fields = {f.name: f.type for f in second} if second.num_fields else {}
+        if first_fields.keys() != second_fields.keys():
+            raise ValueError(f"Can't append {name}: the keys don't match the episode.")
+        for key in first_fields:
+            _check_keys(f"{name}/{key}", first_fields[key], second_fields[key])
+
+
+def _concat_arrays(name: str, first: pa.Array, second: Any) -> pa.Array:
+    second = pa.array(second) if isinstance(second, np.ndarray) else second
+    _check_keys(name, first.type, second.type)
+    # The types can differ, for example float32 and float64 rewards.
+    table = pa.concat_tables(
+        [pa.table({"values": first}), pa.table({"values": second})],
+        promote_options="permissive",
+    )
+    return table["values"].combine_chunks()
 
 
 def _encode_space(
@@ -237,7 +325,18 @@ def _encode_space(
         values = values.reshape(values.shape[0], -1)
         values = np.pad(values, ((0, pad), (0, 0)))
         dtype = pa.list_(pa.from_numpy_dtype(space.dtype), list_size=values.shape[1])
-        return pa.FixedSizeListArray.from_arrays(values.reshape(-1), type=dtype)
+        values = values.reshape(-1)
+        array = pa.array(values, type=dtype.value_type)
+        if values.dtype not in (space.dtype, object):
+            # A space can contain values of another dtype, e.g. bool arrays in MultiBinary.
+            # Arrow rounds or overflows some values that the dtype can't hold.
+            stored_values = array.to_numpy(zero_copy_only=False)
+            if not np.array_equal(stored_values, values, equal_nan=True):
+                raise ValueError(
+                    f"Can't store {values.dtype} values as {space.dtype}, the dtype of "
+                    f"{space}, without changing them."
+                )
+        return pa.FixedSizeListArray.from_arrays(array, type=dtype)
     elif isinstance(space, gym.spaces.Discrete):
         values = np.asarray(values).reshape(-1, 1)
         values = np.pad(values, ((0, pad), (0, 0)))
@@ -248,7 +347,7 @@ def _encode_space(
         return pa.array(values + [None] * pad)
 
 
-def _decode_space(space, values: pa.Array, jpeg_encoding: bool = True):
+def _decode_space(space, values: pa.Array, jpeg_encoding: bool | None = True):
     if isinstance(space, gym.spaces.Dict):
         return {
             name: _decode_space(
@@ -266,7 +365,11 @@ def _decode_space(space, values: pa.Array, jpeg_encoding: bool = True):
             ]
         )
 
-    elif jpeg_encoding and is_image_space(space):
+    if jpeg_encoding is None:
+        # JPEG frames are binary values. Raw pixels use fixed-size lists.
+        jpeg_encoding = pa.types.is_binary(values.type)
+
+    if jpeg_encoding and is_image_space(space):
         first_image = io.BytesIO((values[0]).as_py())
         first_image = np.array(Image.open(first_image))
         jpeg_images = np.empty((len(values),) + first_image.shape, dtype=np.uint8)
@@ -277,7 +380,15 @@ def _decode_space(space, values: pa.Array, jpeg_encoding: bool = True):
         return jpeg_images
 
     elif isinstance(space, _FIXEDLIST_SPACES):
-        data = np.stack(values.to_numpy(zero_copy_only=False))
+        # flatten() respects slices (e.g. the unpadded actions) but skips null rows.
+        if (
+            isinstance(values, pa.FixedSizeListArray)
+            and len(values)
+            and not values.null_count
+        ):
+            data = values.flatten().to_numpy(zero_copy_only=False, writable=True)
+        else:
+            data = np.stack(values.to_numpy(zero_copy_only=False))
         return data.reshape(-1, *space.shape)
     elif isinstance(space, gym.spaces.Discrete):
         return values.to_numpy()

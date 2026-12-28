@@ -20,7 +20,6 @@ Serializing a custom space
 
 # %%
 import json
-from typing import Dict, Union
 
 import gymnasium as gym
 from minigrid.core.mission import MissionSpace
@@ -83,7 +82,7 @@ env.observation_space['mission'].sample()
 
 
 @serialize_space.register(MissionSpace)
-def serialize_custom_space(space: MissionSpace, to_string=True) -> Union[Dict, str]:
+def serialize_custom_space(space: MissionSpace, to_string=True) -> dict | str:
     result = {}
     result["type"] = "MissionSpace"
     result["mission_func"] = space.mission_func()
@@ -94,7 +93,7 @@ def serialize_custom_space(space: MissionSpace, to_string=True) -> Union[Dict, s
 
 
 @deserialize_space.register("MissionSpace")
-def deserialize_custom_space(space_dict: Dict) -> MissionSpace:
+def deserialize_custom_space(space_dict: dict) -> MissionSpace:
     assert space_dict["type"] == "MissionSpace"
     mission_func = lambda: space_dict["mission_func"]  # noqa: E731
 

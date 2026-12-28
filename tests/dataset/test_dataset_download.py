@@ -1,8 +1,8 @@
 import json
 import shutil
 import warnings
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable, List, Optional
 
 import gymnasium as gym
 import pytest
@@ -114,14 +114,18 @@ def test_download_error_messages(monkeypatch):
         minari.delete_dataset("D4RL/door/human-v2")
 
     # 3. Check that the dataset version exists
-    with pytest.raises(ValueError, match="doesn't exist in the remote Farama server."):
+    with pytest.raises(
+        ValueError, match=r"doesn't exist in the remote Farama server\."
+    ):
         minari.download_dataset("D4RL/door/human-v999")
 
-    with pytest.raises(ValueError, match="doesn't exist in the remote Farama server."):
+    with pytest.raises(
+        ValueError, match=r"doesn't exist in the remote Farama server\."
+    ):
         minari.download_dataset("D4RL/door/human-v999", force_download=True)
 
     # 4. Check that the dataset version is compatible with the local installed Minari version
-    def patch_get_remote_dataset(compatible_v: List[int], not_compatible_v: List[int]):
+    def patch_get_remote_dataset(compatible_v: list[int], not_compatible_v: list[int]):
         compatible_metadata = {"minari_version": minari.__version__}
         not_compatible_metadata = {"minari_version": "not-compatible-version"}
 
@@ -192,9 +196,9 @@ class _LocalDirCloudStorage:
 
     def __init__(self, remote_dir: Path):
         self.remote_dir = remote_dir
-        self.downloads: List[str] = []
+        self.downloads: list[str] = []
 
-    def list_datasets(self, prefix: Optional[str] = None) -> Iterable[str]:
+    def list_datasets(self, prefix: str | None = None) -> Iterable[str]:
         for metadata_path in self.remote_dir.glob("**/data/metadata.json"):
             dataset_id = metadata_path.parent.parent.relative_to(self.remote_dir)
             dataset_id = dataset_id.as_posix()
@@ -356,7 +360,7 @@ def fake_remotes(monkeypatch, tmp_path):
     return remotes
 
 
-def _publish(remote, dataset_id: str, hosted_id: Optional[str] = None, **metadata):
+def _publish(remote, dataset_id: str, hosted_id: str | None = None, **metadata):
     """Create a dataset and move it to the remote, under `hosted_id` if given."""
     env = DataCollector(gym.make("CartPole-v1"), data_format="hdf5")
     create_dummy_dataset_with_collecter_env_helper(dataset_id, env, num_episodes=2)

@@ -76,7 +76,7 @@ def test_update_dataset_from_collector_env(
     # Step the environment, DataCollector wrapper will do the data collection job
     env.reset(seed=42)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
         while not terminated and not truncated:
@@ -133,7 +133,7 @@ def test_filter_episodes_and_subsequent_updates(
     check_env_recovery(env.env, filtered_dataset)
 
     env.reset(seed=42)
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
         while not terminated and not truncated:
@@ -185,7 +185,7 @@ def test_filter_episodes_and_subsequent_updates(
     observation, _ = env.reset(seed=seed)
     episode_buffer = EpisodeBuffer(observations=observation, seed=seed)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
 
@@ -346,7 +346,7 @@ def test_update_dataset_from_buffer(
     observation, _ = env.reset(seed=seed)
     episode_buffer = EpisodeBuffer(observations=observation, seed=seed)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
 
@@ -383,7 +383,7 @@ def test_update_dataset_from_buffer(
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
-def test_missing_env_module(data_format):
+def test_unregistered_env(data_format):
     dataset_id = "dummy-test-v0"
 
     env = gym.make("CartPole-v1")
@@ -397,9 +397,7 @@ def test_missing_env_module(data_format):
     path = os.path.join(dataset.storage.data_path, METADATA_FILE_NAME)
     with open(path) as file:
         metadata = json.load(file)
-    metadata[
-        "env_spec"
-    ] = r"""{
+    metadata["env_spec"] = r"""{
         "id": "DummyEnv-v0",
         "entry_point": "dummymodule:dummyenv",
         "reward_threshold": null,
@@ -414,7 +412,7 @@ def test_missing_env_module(data_format):
         json.dump(metadata, file)
 
     dataset = minari.load_dataset(dataset_id)
-    with pytest.raises(ModuleNotFoundError, match="No module named 'dummymodule'"):
+    with pytest.raises(ValueError, match=r"DummyEnv-v0.*not registered"):
         dataset.recover_environment()
 
     minari.delete_dataset(dataset_id)
@@ -430,6 +428,16 @@ def test_parse_gen_dataset_id_inverse_forward(dataset_id):
     namespace, dataset_name, version = parse_dataset_id(dataset_id)
     new_dataset_id = gen_dataset_id(namespace, dataset_name, version)
     assert new_dataset_id == dataset_id
+
+
+@pytest.mark.parametrize(
+    "dataset_id",
+    ["cartpole/test", "cartpole/test-v", "namespace/cartpole/test-v"],
+)
+def test_parse_dataset_id_missing_version(dataset_id):
+    """A missing version is reported as a malformed ID rather than as int(None)."""
+    with pytest.raises(ValueError, match="Malformed dataset ID"):
+        parse_dataset_id(dataset_id)
 
 
 @pytest.mark.parametrize(

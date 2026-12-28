@@ -1,9 +1,8 @@
 import os
 from pathlib import Path
-from typing import Optional
 
 
-def get_dataset_path(dataset_id: Optional[str] = None) -> Path:
+def get_dataset_path(dataset_id: str | None = None) -> Path:
     """Get the path to a dataset main directory."""
     if dataset_id is None:
         dataset_id = ""

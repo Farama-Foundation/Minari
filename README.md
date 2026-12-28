@@ -1,22 +1,22 @@
 [![Python](https://img.shields.io/pypi/pyversions/minari.svg)](https://pypi.org/project/minari/)
-[![build](https://github.com/Farama-Foundation/Minari/actions/workflows/build.yml/badge.svg)](https://github.com/Farama-Foundation/Minari/actions)
+[![PyPI version](https://img.shields.io/pypi/v/minari.svg)](https://pypi.org/project/minari/)
+[![Tests](https://img.shields.io/github/actions/workflow/status/Farama-Foundation/Minari/build.yml?branch=main&label=tests)](https://github.com/Farama-Foundation/Minari/actions/workflows/build.yml)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit&logoColor=white)](https://pre-commit.com/)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
-[![release](https://img.shields.io/github/v/release/Farama-Foundation/Minari)](https://github.com/Farama-Foundation/Minari/releases)
-
 
 <p align="center">
-    <a href = "https://minari.farama.org/" target= "_blank" > <picture>
+  <a href="https://minari.farama.org/">
+    <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/_static/img/minari-text-transparent-white.png">
       <source media="(prefers-color-scheme: light)" srcset="docs/_static/img/minari-text-transparent.png">
       <img alt="Minari" src="https://raw.githubusercontent.com/Farama-Foundation/Minari/main/docs/_static/img/minari-text-transparent.png" width="500px">
-    </picture> </a>
+    </picture>
+  </a>
 </p>
 
-Minari is a Python library for conducting research in offline reinforcement learning, akin to an offline version of Gymnasium or an offline RL version of HuggingFace's datasets library.
+Minari is a Python library for offline reinforcement learning. Use it to download datasets, sample recorded episodes, or collect new trajectories from [Gymnasium](https://gymnasium.farama.org/) environments.
 
-The documentation website is at [minari.farama.org](https://minari.farama.org/main/). We also have a public discord server (which we use for Q&A and to coordinate development work) that you can join here: https://discord.gg/bnJ6kubTg6.
-
+[Documentation](https://minari.farama.org/) · [PyPI](https://pypi.org/project/minari/) · [Releases](https://github.com/Farama-Foundation/Minari/releases) · [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/Farama-Foundation/Minari/issues) · [Farama Discord](https://discord.gg/PfR7a79FpQ)
 
 ## Installation
 To install Minari from [PyPI](https://pypi.org/project/minari/):
@@ -115,7 +115,6 @@ For other examples, see [Basic Usage](https://minari.farama.org/main/content/bas
  - [TorchRL](https://github.com/pytorch/rl)
  - [d3rlpy](https://github.com/takuseno/d3rlpy)
  - [AgileRL](https://github.com/AgileRL/AgileRL)
-
 
 ## Citation
 If you use Minari, please consider citing it:

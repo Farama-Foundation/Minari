@@ -1,4 +1,5 @@
 import dataclasses
+import os
 
 import gymnasium as gym
 import numpy as np
@@ -11,6 +12,7 @@ from minari import DataCollector, MinariDataset, StepData
 from minari.data_collector import EpisodeBuffer
 from minari.dataset._storages import get_storage_keys
 from minari.dataset.minari_storage import is_image_space
+from minari.storage.datasets_root_dir import get_dataset_path
 from tests.common import (
     cartpole_test_dataset,
     check_data_integrity,
@@ -39,7 +41,7 @@ def test_generate_dataset_with_collector_env(dataset_id, env_id, register_dummy_
     env = DataCollector(env, record_infos=True)
     num_episodes = 10
     env.reset(seed=42)
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         done = False
         while not done:
             action = env.action_space.sample()
@@ -114,7 +116,7 @@ def test_record_infos_collector_env(info_override, register_dummy_envs):
 
     _, info_sample = env.reset(seed=42)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
         while not terminated and not truncated:
@@ -174,7 +176,7 @@ def test_generate_dataset_with_external_buffer(
     observation, _ = env.reset(seed=seed)
     episode_buffer = EpisodeBuffer(observations=observation, seed=seed)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
 
@@ -201,7 +203,9 @@ def test_generate_dataset_with_external_buffer(
 
     eval_env = gym.make(f"eval/{env_id}")
     for env_dataset_id, eval_env_dataset_id in zip(
-        [env, env.spec, env_id], [eval_env, eval_env.spec, f"eval/{env_id}"]
+        [env, env.spec, env_id],
+        [eval_env, eval_env.spec, f"eval/{env_id}"],
+        strict=False,
     ):
         # Create Minari dataset and store locally
         dataset = minari.create_dataset_from_buffers(
@@ -387,7 +391,7 @@ def test_encoding_consistency(data_format, observation_space):
                     channel_axis=2,
                 )
                 for original_image, encoded_decoded_image in zip(
-                    buffer_obs, dataset_obs
+                    buffer_obs, dataset_obs, strict=False
                 )
             ]
             assert np.min(ssim_score) > 0.3
@@ -457,3 +461,70 @@ def test_generate_big_episode(data_format):
     assert buffer_infos is not None
     assert np.all(dataset[0].infos["info1"] == buffer_infos["info1"])
     assert np.all(dataset[0].infos["info2"] == buffer_infos["info2"])
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_create_dataset_with_relative_datasets_path(data_format, tmp_path, monkeypatch):
+    """MINARI_DATASETS_PATH can be relative to the working directory."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MINARI_DATASETS_PATH", "datasets")
+    buffer = EpisodeBuffer(
+        observations=[0, 1, 0],
+        actions=[1, 0],
+        rewards=[0.0, 1.0],
+        terminations=[False, True],
+        truncations=[False, False],
+    )
+
+    minari.create_dataset_from_buffers(
+        "relative/path-v0",
+        [buffer],
+        observation_space=spaces.Discrete(2),
+        action_space=spaces.Discrete(2),
+        data_format=data_format,
+    )
+
+    assert minari.load_dataset("relative/path-v0").total_steps == 2
+
+
+@pytest.mark.parametrize(
+    "bad_kwargs",
+    [
+        {},
+        {"env": "CartPole-v1", "eval_env": 1},
+        {
+            "env": "CartPole-v1",
+            "expert_policy": lambda obs: 0,
+            "ref_max_score": 500.0,
+        },
+    ],
+)
+def test_failed_create_dataset_from_buffers_leaves_no_directory(bad_kwargs):
+    dataset_id = "cartpole/test-v0"
+
+    with pytest.raises(ValueError):
+        minari.create_dataset_from_buffers(dataset_id, buffer=[], **bad_kwargs)
+
+    assert not os.path.exists(get_dataset_path(dataset_id))
+
+    dataset = minari.create_dataset_from_buffers(
+        dataset_id, buffer=[], env="CartPole-v1"
+    )
+    assert isinstance(dataset, MinariDataset)
+    assert dataset_id in minari.list_local_datasets()
+
+    check_load_and_delete_dataset(dataset_id)
+
+
+def test_create_dataset_from_buffers_with_existing_id_keeps_existing_dataset():
+    dataset_id = "cartpole/test-v0"
+    env = gym.make("CartPole-v1")
+    buffer = get_sample_buffer_for_dataset_from_env(env, 1)
+    minari.create_dataset_from_buffers(dataset_id, buffer=buffer, env=env)
+
+    with pytest.raises(ValueError, match="already exists"):
+        minari.create_dataset_from_buffers(dataset_id, buffer=buffer, env=env)
+
+    assert minari.load_dataset(dataset_id).total_episodes == 1
+    check_load_and_delete_dataset(dataset_id)
+    env.close()

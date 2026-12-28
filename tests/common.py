@@ -1,7 +1,7 @@
 import functools
 import sys
 import unicodedata
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
 
 import gymnasium as gym
 import numpy as np
@@ -218,6 +218,11 @@ class DummyTextEnv(DummyEnv):
         return "者示序袋費欠走立🐝🗓🈸🐿🍯🚆▶️🎧🎇💫", {}
 
 
+def _mixed_tuple(subspaces: tuple[spaces.Space, ...]) -> spaces.Tuple:
+    """Build a Tuple whose subspaces can have different sample types."""
+    return spaces.Tuple(subspaces)
+
+
 class DummyComboEnv(DummyEnv):
     def __init__(self):
         super().__init__()
@@ -228,10 +233,10 @@ class DummyComboEnv(DummyEnv):
             )
         )
 
-        self.observation_space = spaces.Tuple(
+        self.observation_space = _mixed_tuple(
             (
                 spaces.Box(low=2, high=3, dtype=np.float32),
-                spaces.Tuple(
+                _mixed_tuple(
                     (
                         spaces.Box(low=2, high=3, dtype=np.float32),
                         spaces.Dict(
@@ -345,10 +350,10 @@ test_spaces = [
             ),
         )
     ),
-    gym.spaces.Tuple(
+    _mixed_tuple(
         (
             gym.spaces.Box(low=2, high=3, dtype=np.float32),
-            gym.spaces.Tuple(
+            _mixed_tuple(
                 (
                     gym.spaces.Box(low=2, high=3, dtype=np.float32),
                     gym.spaces.Dict(
@@ -383,10 +388,10 @@ unsupported_test_spaces = [
     gym.spaces.Graph(
         gym.spaces.Box(low=-1, high=4, shape=(3,), dtype=np.float32), None
     ),
-    gym.spaces.Tuple(
+    _mixed_tuple(
         (
             gym.spaces.Box(low=2, high=3, dtype=np.float32),
-            gym.spaces.Tuple(
+            _mixed_tuple(
                 (
                     gym.spaces.Box(low=2, high=3, dtype=np.float32),
                     gym.spaces.Dict(
@@ -438,9 +443,9 @@ def check_env_recovery_with_subset_spaces(
     recovered_env = dataset.recover_environment()
 
     # Check that environment spec is the same
-    assert (
-        recovered_env.spec == gymnasium_environment.spec
-    ), f"recovered_env spec: {recovered_env.spec}\noriginal spec: {gymnasium_environment.spec}"
+    assert recovered_env.spec == gymnasium_environment.spec, (
+        f"recovered_env spec: {recovered_env.spec}\noriginal spec: {gymnasium_environment.spec}"
+    )
 
     # Check that action/observation spaces are the same
     assert data_equivalence(
@@ -456,7 +461,7 @@ def check_env_recovery_with_subset_spaces(
 def check_env_recovery(
     gymnasium_environment: gym.Env,
     dataset: MinariDataset,
-    evaluation_environment: Optional[gym.Env] = None,
+    evaluation_environment: gym.Env | None = None,
 ):
     """Test that the recovered environment from MinariDataset is the same as the one used to generate the dataset.
 
@@ -468,9 +473,9 @@ def check_env_recovery(
     recovered_env = dataset.recover_environment()
 
     # Check that environment spec is the same
-    assert (
-        recovered_env.spec == gymnasium_environment.spec
-    ), f"recovered_env spec: {recovered_env.spec}\noriginal spec: {gymnasium_environment.spec}"
+    assert recovered_env.spec == gymnasium_environment.spec, (
+        f"recovered_env spec: {recovered_env.spec}\noriginal spec: {gymnasium_environment.spec}"
+    )
 
     # Check that action/observation spaces are the same
     assert data_equivalence(
@@ -490,12 +495,12 @@ def check_env_recovery(
         recovered_eval_env = dataset.recover_environment(eval_env=True)
 
         # Check that evaluation environment spec is the same
-        assert (
-            recovered_eval_env.spec == evaluation_environment.spec
-        ), f"recovered_eval_env spec: {recovered_eval_env.spec}\noriginal spec: {evaluation_environment}"
+        assert recovered_eval_env.spec == evaluation_environment.spec, (
+            f"recovered_eval_env spec: {recovered_eval_env.spec}\noriginal spec: {evaluation_environment}"
+        )
 
 
-def check_data_integrity(dataset: MinariDataset, episode_indices: List[int]):
+def check_data_integrity(dataset: MinariDataset, episode_indices: list[int]):
     """Checks to see if MinariDataset episodes have consistent data and has episodes at the expected indices.
 
     Args:
@@ -504,9 +509,9 @@ def check_data_integrity(dataset: MinariDataset, episode_indices: List[int]):
     """
     episodes = list(dataset.iterate_episodes(episode_indices))
     # verify we have the right number of episodes, available at the right indices
-    assert dataset.total_episodes == len(
-        episodes
-    ), f"{dataset.total_episodes} != {len(episodes)}"
+    assert dataset.total_episodes == len(episodes), (
+        f"{dataset.total_episodes} != {len(episodes)}"
+    )
     total_steps = 0
 
     observation_space = dataset.observation_space
@@ -536,7 +541,7 @@ def check_data_integrity(dataset: MinariDataset, episode_indices: List[int]):
     assert total_steps == dataset.total_steps
 
 
-def get_info_at_step_index(infos: Dict, step_index: int) -> Dict:
+def get_info_at_step_index(infos: dict, step_index: int) -> dict:
     result = {}
     for key in infos.keys():
         if isinstance(infos[key], dict):
@@ -551,8 +556,8 @@ def get_info_at_step_index(infos: Dict, step_index: int) -> Dict:
 
 
 def _reconstuct_obs_or_action_at_index_recursive(
-    data: Union[dict, tuple, np.ndarray], index: int
-) -> Union[np.ndarray, dict, tuple]:
+    data: dict | tuple | np.ndarray, index: int
+) -> np.ndarray | dict | tuple:
     if isinstance(data, dict):
         return {
             key: _reconstuct_obs_or_action_at_index_recursive(data[key], index)
@@ -566,9 +571,9 @@ def _reconstuct_obs_or_action_at_index_recursive(
             ]
         )
     else:
-        assert isinstance(
-            data, (np.ndarray, List)
-        ), "error, invalid observation or action structure"
+        assert isinstance(data, (np.ndarray, list)), (
+            "error, invalid observation or action structure"
+        )
         return data[index]
 
 
@@ -576,7 +581,7 @@ def _check_space_elem(data: Any, space: spaces.Space, n_elements: int):
     if isinstance(space, spaces.Tuple):
         assert isinstance(data, tuple)
         assert len(data) == len(space.spaces)
-        for data_elem, sub_space in zip(data, space.spaces):
+        for data_elem, sub_space in zip(data, space.spaces, strict=False):
             _check_space_elem(data_elem, sub_space, n_elements)
     elif isinstance(space, spaces.Dict):
         assert isinstance(data, dict)
@@ -614,7 +619,7 @@ def create_dummy_dataset_with_collecter_env_helper(
     # Step the environment, DataCollector wrapper will do the data collection job
     env.reset(seed=42)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
         while not terminated and not truncated:
@@ -639,10 +644,10 @@ def create_dummy_dataset_with_collecter_env_helper(
 
 
 def check_episode_data_integrity(
-    episode_data_list: Union[List[EpisodeData], MinariDataset],
+    episode_data_list: list[EpisodeData] | MinariDataset,
     observation_space: gym.spaces.Space,
     action_space: gym.spaces.Space,
-    info_sample: Optional[dict] = None,
+    info_sample: dict | None = None,
 ):
     """Checks to see if a list of EpisodeData instances has consistent data and that the observations and actions are in the appropriate spaces.
 
@@ -681,7 +686,7 @@ def check_episode_data_integrity(
         assert len(episode) == len(episode.truncations)
 
 
-def check_infos_equal(info_1: Dict, info_2: Dict) -> bool:
+def check_infos_equal(info_1: dict, info_2: dict) -> bool:
     if info_1.keys() != info_2.keys():
         return False
     for key in info_1.keys():
@@ -700,7 +705,7 @@ def get_sample_buffer_for_dataset_from_env(env: gym.Env, num_episodes: int = 10)
     observation, _ = env.reset(seed=seed)
     episode_buffer = EpisodeBuffer(observations=observation, seed=seed)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
 
