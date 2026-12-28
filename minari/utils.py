@@ -13,7 +13,6 @@ import gymnasium as gym
 import numpy as np
 from gymnasium.core import ActType, ObsType
 from gymnasium.envs.registration import EnvSpec
-from gymnasium.wrappers import RecordEpisodeStatistics
 
 from minari.data_collector.episode_buffer import EpisodeBuffer
 from minari.dataset._env_spec import resolve_env_spec
@@ -216,15 +215,17 @@ def get_average_reference_score(
     policy: Callable[[ObsType], ActType],
     num_episodes: int,
 ) -> float:
-    env = RecordEpisodeStatistics(env, num_episodes)
+    """Average episode returns using the rewards from the outermost environment."""
     episode_returns = []
     obs, _ = env.reset(seed=123)
     for _ in range(num_episodes):
+        episode_return = 0.0
         while True:
             action = policy(obs)
-            obs, _, terminated, truncated, info = env.step(action)
+            obs, reward, terminated, truncated, _ = env.step(action)
+            episode_return += float(reward)
             if terminated or truncated:
-                episode_returns.append(info["episode"]["r"])
+                episode_returns.append(episode_return)
                 obs, _ = env.reset()
                 break
 
