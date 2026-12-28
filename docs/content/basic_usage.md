@@ -243,6 +243,9 @@ top_indices = dataset.episode_indices[np.argsort(returns)[-5:]]
 top_dataset = minari.MinariDataset(dataset.storage, episode_indices=top_indices)
 ```
 
+`top_dataset` shares the episode data with `dataset` but keeps its own copy of `top_indices`.
+To change the selection, assign a new array to `top_dataset.episode_indices` rather than modifying the read-only indices in place.
+
 ```{eval-rst}
 Every episode has the ``id`` and ``total_steps`` metadata. Reward statistics and custom keys can be missing for some or all episodes, depending on how the dataset was created. In that case, compute them from the episodes with :func:`minari.MinariDataset.iterate_episodes` or :func:`minari.MinariDataset.filter_episodes`.
 ```
