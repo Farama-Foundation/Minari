@@ -673,7 +673,9 @@ def get_dataset_spec_dict(dataset_spec: dict) -> dict[str, str]:
             "Algorithm": dataset_spec.get("algorithm_name", "Not provided"),
             "Author": author,
             "Email": email,
-            "Code Permalink": f"[{code_link}]({code_link})",
+            "Code Permalink": (
+                f"[{code_link}]({code_link})" if code_link else "Not provided"
+            ),
             "Minari Version": f"`{version}` ({supported})",
             "Download": f"`minari download {dataset_spec['dataset_id']}`",
         }
