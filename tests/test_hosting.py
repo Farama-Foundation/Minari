@@ -185,3 +185,34 @@ def test_huggingface_lists_datasets_without_namespace(monkeypatch, tmp_path):
 
     assert list(storage.list_datasets()) == ["solo-v0", "group/maze-v0"]
     assert list(storage.list_datasets(prefix="solo")) == ["solo-v0"]
+
+
+def test_gcp_downloads_only_the_requested_dataset(monkeypatch, tmp_path):
+    """Another dataset can have an id that starts with the requested one."""
+    pytest.importorskip("google.cloud.storage")
+    from minari.storage.remotes.gcp import GCPStorage
+
+    files = [
+        "group/maze-v1/data/metadata.json",
+        "group/maze-v1/data/main_data.hdf5",
+        "group/maze-v10/data/metadata.json",
+    ]
+
+    class FakeBucket:
+        def list_blobs(self, prefix=None):
+            for name in files:
+                if name.startswith(prefix or ""):
+                    yield SimpleNamespace(name=name, size=len(name))
+
+    class FakeClient:
+        def download_blob_to_file(self, blob, file):
+            file.write(blob.name.encode())
+
+    storage = GCPStorage("bucket")
+    monkeypatch.setattr(storage, "bucket", FakeBucket())
+    monkeypatch.setattr(storage, "storage_client", FakeClient())
+
+    storage.download_dataset("group/maze-v1", tmp_path)
+
+    downloaded = [p.relative_to(tmp_path) for p in tmp_path.rglob("*") if p.is_file()]
+    assert sorted(p.as_posix() for p in downloaded) == sorted(files[:2])

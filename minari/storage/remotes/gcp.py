@@ -59,7 +59,8 @@ class GCPStorage(CloudStorage):
         return metadata
 
     def download_dataset(self, dataset_id: str, path: Path) -> None:
-        blobs = self.bucket.list_blobs(prefix=dataset_id)
+        # Without the slash, `test-v1` would also match the files of `test-v10`.
+        blobs = self.bucket.list_blobs(prefix=f"{dataset_id}/")
         for blob in blobs:
             blob_path = Path(blob.name)
             file_path = path.joinpath(blob_path)
