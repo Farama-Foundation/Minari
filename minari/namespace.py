@@ -13,7 +13,7 @@ from minari.storage.local import list_non_hidden_dirs
 from minari.storage.remotes import DEFAULT_REMOTE
 
 
-NAMESPACE_REGEX = re.compile(r"[-_\w][-_\w/]*[-_\w]+")
+NAMESPACE_REGEX = re.compile(r"[-_\w](?:[-_\w/]*[-_\w])?")
 NAMESPACE_METADATA_FILENAME = "namespace_metadata.json"
 
 

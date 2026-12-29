@@ -27,6 +27,7 @@ from tests.common import (
 @pytest.mark.parametrize(
     "namespace",
     [
+        "x",
         "example_-123",
         "nested/nested/nested/namespace",
     ],

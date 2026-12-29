@@ -23,7 +23,7 @@ from minari.dataset.minari_storage import MinariStorage, PathLike
 
 VERSION_RE = r"(?:-v(?P<version>\d+))"
 DATASET_NAME_RE = r"(?:(?P<dataset>[-_\w]+?))"
-NAMESPACE_RE = r"(?:(?P<namespace>[-_\w][-_\w/]*[-_\w]+)\/)"
+NAMESPACE_RE = r"(?:(?P<namespace>[-_\w](?:[-_\w/]*[-_\w])?)\/)"
 DATASET_ID_RE = re.compile(rf"^{NAMESPACE_RE}?{DATASET_NAME_RE}{VERSION_RE}?$")
 
 

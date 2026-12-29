@@ -382,6 +382,25 @@ def test_update_dataset_from_buffer(
     check_load_and_delete_dataset(dataset_id)
 
 
+@pytest.mark.parametrize("namespace", ["x", "x/y", "ab", "x/door"])
+def test_single_character_namespace(namespace):
+    dataset_id = f"{namespace}/test-v0"
+    assert parse_dataset_id(dataset_id) == (namespace, "test", 0)
+
+    env = DataCollector(gym.make("CartPole-v1"))
+    create_dummy_dataset_with_collecter_env_helper(dataset_id, env)
+    env.close()
+
+    assert minari.load_dataset(dataset_id).id == dataset_id
+    assert list(minari.list_local_datasets()) == [dataset_id]
+
+
+@pytest.mark.parametrize("namespace", ["", "/", "x/", "/x"])
+def test_malformed_namespace_in_dataset_id(namespace):
+    with pytest.raises(ValueError, match="Malformed dataset ID"):
+        parse_dataset_id(f"{namespace}/test-v0")
+
+
 @pytest.mark.parametrize("data_format", get_storage_keys())
 def test_unregistered_env(data_format):
     dataset_id = "dummy-test-v0"
