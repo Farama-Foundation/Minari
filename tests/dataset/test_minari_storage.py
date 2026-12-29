@@ -57,6 +57,36 @@ def _generate_episode_buffer(
     return buffer
 
 
+def test_update_metadata_keeps_file_if_value_is_not_serializable(tmp_path):
+    space = spaces.Discrete(2)
+    storage = MinariStorage.new(tmp_path / "data", space, space)
+    storage.update_metadata({"description": "test"})
+    stored = MinariStorage.read_raw_metadata(storage.data_path)
+
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        storage.update_metadata({"description": "new", "custom": object()})
+
+    assert MinariStorage.read_raw_metadata(storage.data_path) == stored
+    assert MinariStorage.read(storage.data_path).total_episodes == 0
+
+
+def test_update_metadata_accepts_numpy_values(tmp_path):
+    space = spaces.Discrete(2)
+    storage = MinariStorage.new(tmp_path / "data", space, space)
+    storage.update_metadata(
+        {
+            "ref_max_score": np.float32(1.5),
+            "num_seeds": np.int64(3),
+            "returns": np.array([1.0, 2.0]),
+        }
+    )
+
+    metadata = MinariStorage.read(storage.data_path).metadata
+    assert metadata["ref_max_score"] == 1.5
+    assert metadata["num_seeds"] == 3
+    assert metadata["returns"] == [1.0, 2.0]
+
+
 def test_add_step_rejects_array_before_mutating_buffer():
     buffer = EpisodeBuffer(
         observations=[0, 1],

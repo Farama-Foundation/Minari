@@ -58,6 +58,17 @@ def test_namespace_update(namespace):
     assert get_namespace_metadata(namespace) == {"description": "a new definition"}
 
 
+def test_invalid_namespace_metadata_is_not_written():
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        create_namespace("test_namespace", key={1})
+    assert list_local_namespaces() == []
+
+    create_namespace("test_namespace", description="my description")
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        update_namespace_metadata("test_namespace", description="new", key={1})
+    assert get_namespace_metadata("test_namespace") == {"description": "my description"}
+
+
 def test_create_nested_namespaces():
     parent_namespace = "test_namespace"
     namespace = f"{parent_namespace}/nested"

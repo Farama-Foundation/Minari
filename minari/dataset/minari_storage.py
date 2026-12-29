@@ -247,6 +247,10 @@ class MinariStorage(ABC):
 
         Args:
             metadata (dict): dictionary of keys-values to add to the metadata.
+                NumPy scalars and arrays are stored as Python numbers and lists.
+
+        Raises:
+            TypeError: if a value can't be stored as JSON. The saved metadata is not changed.
         """
         not_updatable_keys = {
             "dataset_id",
@@ -278,8 +282,11 @@ class MinariStorage(ABC):
             )
 
         saved_metadata.update(metadata)
+        # Opening the file truncates it, so encode first: a value that can't be
+        # encoded must not destroy the stored metadata.
+        encoded_metadata = json.dumps(saved_metadata, default=_json_converter)
         with open(self.data_path.joinpath(METADATA_FILE_NAME), "w") as file:
-            json.dump(saved_metadata, file, default=_json_converter)
+            file.write(encoded_metadata)
 
     @abstractmethod
     def update_episode_metadata(
@@ -443,6 +450,8 @@ class MinariStorage(ABC):
 def _json_converter(obj: Any):
     if isinstance(obj, set):
         return list(obj)
+    if isinstance(obj, (np.generic, np.ndarray)):
+        return obj.tolist()
     raise TypeError(f"Object of type {type(obj)} is not JSON serializable")
 
 
