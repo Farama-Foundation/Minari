@@ -56,11 +56,10 @@ class HuggingFaceStorage(CloudStorage):
             registered_datasets = namespace_metadata.get("datasets", [])
             registered_datasets.append(dataset_id)
             namespace_metadata["datasets"] = list(set(registered_datasets))
-            with open(repo_metadata, "w") as f:
-                json.dump(namespace_metadata, f)
 
+            # `repo_metadata` is in the Hugging Face cache, so don't write to it.
             self._api.upload_file(
-                path_or_fileobj=repo_metadata,
+                path_or_fileobj=json.dumps(namespace_metadata).encode(),
                 path_in_repo=_NAMESPACE_METADATA_FILENAME,
                 repo_id=repo_id,
                 repo_type="dataset",
@@ -87,11 +86,10 @@ class HuggingFaceStorage(CloudStorage):
             registered_namespaces = repo_metadata.get("namespaces", [])
             registered_namespaces.append(namespace)
             repo_metadata["namespaces"] = list(set(registered_namespaces))
-            with open(repo_metadata_path, "w") as f:
-                json.dump(repo_metadata, f)
 
+            # `repo_metadata_path` is in the Hugging Face cache, so don't write to it.
             self._api.upload_file(
-                path_or_fileobj=repo_metadata_path,
+                path_or_fileobj=json.dumps(repo_metadata).encode(),
                 path_in_repo=_NAMESPACE_METADATA_FILENAME,
                 repo_id=repo_id,
                 repo_type="dataset",
@@ -99,7 +97,7 @@ class HuggingFaceStorage(CloudStorage):
 
         self._api.upload_file(
             path_or_fileobj=local_filepath,
-            path_in_repo=os.path.join(path_in_repo, _NAMESPACE_METADATA_FILENAME),
+            path_in_repo=Path(path_in_repo, _NAMESPACE_METADATA_FILENAME).as_posix(),
             repo_id=repo_id,
             repo_type="dataset",
         )

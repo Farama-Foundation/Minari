@@ -1,3 +1,4 @@
+import json
 from collections.abc import Iterable
 from types import SimpleNamespace
 
@@ -153,6 +154,55 @@ def test_list_remote_datasets_uses_hosted_id(monkeypatch, latest_version):
 
     assert list(remote_datasets) == [hosted_id]
     assert remote_datasets[hosted_id]["dataset_id"] == hosted_id
+
+
+@pytest.mark.parametrize("upload_fails", [False, True])
+def test_huggingface_upload_does_not_change_the_cache(
+    monkeypatch, tmp_path, upload_fails
+):
+    """The files returned by `hf_hub_download` belong to the Hugging Face cache."""
+    pytest.importorskip("huggingface_hub")
+    from minari.storage.remotes.huggingface import HuggingFaceStorage
+
+    cached_file = tmp_path / "namespace_metadata.json"
+    cached_metadata = {"datasets": ["group/old-v0"], "namespaces": ["group/old"]}
+    cached_file.write_text(json.dumps(cached_metadata))
+    uploads = {}
+
+    class FakeApi:
+        def create_repo(self, *args, **kwargs):
+            pass
+
+        def upload_folder(self, **kwargs):
+            pass
+
+        def hf_hub_download(self, repo_id, filename, repo_type):
+            return str(cached_file)
+
+        def upload_file(self, path_or_fileobj, path_in_repo, repo_id, repo_type):
+            if upload_fails:
+                raise ConnectionError
+            uploads[path_in_repo] = path_or_fileobj
+
+    storage = HuggingFaceStorage("me")
+    monkeypatch.setattr(storage, "_api", FakeApi())
+
+    for upload, name, key in [
+        (storage.upload_dataset, "group/new-v0", "datasets"),
+        (storage.upload_namespace, "group/new", "namespaces"),
+    ]:
+        if upload_fails:
+            with pytest.raises(ConnectionError):
+                upload(name)
+        else:
+            upload(name)
+            metadata = json.loads(uploads["namespace_metadata.json"])
+            assert set(metadata[key]) == {*cached_metadata[key], name}
+        assert json.loads(cached_file.read_text()) == cached_metadata
+
+    if not upload_fails:
+        # Paths in the repository use "/" on all platforms.
+        assert "new/namespace_metadata.json" in uploads
 
 
 def test_huggingface_lists_datasets_without_namespace(monkeypatch, tmp_path):
