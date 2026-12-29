@@ -65,6 +65,40 @@ def test_combine_image_encoding(data_format, encodings):
             np.testing.assert_array_equal(copied.observations, source)
 
 
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_failed_combine_does_not_leave_a_partial_dataset(monkeypatch, data_format):
+    buffer = EpisodeBuffer(
+        observations=[0, 1],
+        actions=[0],
+        rewards=[1.0],
+        terminations=[True],
+        truncations=[False],
+    )
+    datasets = [
+        minari.create_dataset_from_buffers(
+            f"part-{i}-v0",
+            [buffer],
+            observation_space=gym.spaces.Discrete(2),
+            action_space=gym.spaces.Discrete(2),
+            data_format=data_format,
+        )
+        for i in range(2)
+    ]
+
+    def fail(episode_indices):
+        raise OSError("read error")
+
+    # The first dataset is already copied when reading the second one fails.
+    with monkeypatch.context() as patch:
+        patch.setattr(datasets[1].storage, "get_episodes", fail)
+        with pytest.raises(OSError, match="read error"):
+            combine_datasets(datasets, "combined-v0")
+    assert "combined-v0" not in minari.list_local_datasets()
+
+    # The same id can be used again.
+    assert combine_datasets(datasets, "combined-v0").total_episodes == 2
+
+
 def _check_env_recovery(gymnasium_environment: gym.Env, dataset: MinariDataset):
     """Test that the recovered environment from MinariDataset is the same as the one used to generate the dataset.
 
