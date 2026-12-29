@@ -317,7 +317,7 @@ class WaypointController:
 # We will also need to create our own custom callback function to record the data after each step.
 # As previously mentioned, the task is continuing and the environment won't be ``terminated`` or ``truncated`` when reaching a goal.
 # Instead a new target will be randomly selected in the map and the agent will continue stepping to this new goal. For this reason, to divide the dataset into episodes,
-# we will have to truncate the dataset ourselves when a new goal is reached. This can be done by overriding the ``'truncations'`` key in the step data return when the
+# we will have to truncate the dataset ourselves when a new goal is reached. This can be done by overriding the ``'truncated'`` key in the step data return when the
 # agent returns ``success=True`` in the ``'infos'`` item.
 #
 # In the :class:`minari.StepDataCallback` we can add new keys to infos that we would also want to save in our Minari dataset. For example in this
@@ -343,7 +343,7 @@ class PointMazeStepDataCallback(StepDataCallback):
         step_data = super().__call__(env, obs, info, action, rew, terminated, truncated)
 
         if step_data["info"]["success"]:
-            step_data["truncation"] = True
+            step_data["truncated"] = True
         step_data["info"]["qpos"] = qpos
         step_data["info"]["qvel"] = qvel
         step_data["info"]["goal"] = goal
@@ -367,7 +367,12 @@ total_steps = 10_000
 # continuing task => the episode doesn't terminate or truncate when reaching a goal
 # it will generate a new target. For this reason we set the maximum episode steps to
 # the desired size of our Minari dataset (evade truncation due to time limit)
-env = gym.make("PointMaze_Medium-v3", continuing_task=True, max_episode_steps=total_steps)
+env = gym.make(
+    "PointMaze_Medium-v3",
+    continuing_task=True,
+    reset_target=True,
+    max_episode_steps=total_steps,
+)
 
 # Data collector wrapper to save temporary data while stepping. Characteristics:
 #   * Custom StepDataCallback to add extra state information to 'infos' and divide dataset in different episodes by overridng
