@@ -165,10 +165,15 @@ def combine_datasets(datasets_to_combine: list[MinariDataset], new_dataset_id: s
         }
     )
 
-    for dataset in datasets_to_combine:
-        new_storage.update_from_storage(
-            dataset.storage, episode_indices=dataset.episode_indices
-        )
+    try:
+        for dataset in datasets_to_combine:
+            new_storage.update_from_storage(
+                dataset.storage, episode_indices=dataset.episode_indices
+            )
+    except BaseException:
+        # Don't leave a dataset with only part of the episodes under the new id.
+        shutil.rmtree(new_dataset_path, ignore_errors=True)
+        raise
 
     return MinariDataset(new_storage)
 
