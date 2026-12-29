@@ -269,6 +269,44 @@ def test_values_with_another_dtype_than_the_space(
         assert episode["actions"].dtype == space.dtype
 
 
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_episode_arrays_are_writable(tmp_dataset_dir, data_format):
+    """Episodes can be modified in place, without changing the stored data."""
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=spaces.Discrete(5),
+        action_space=spaces.Dict({"key": spaces.Discrete(5)}),
+        data_format=data_format,
+    )
+    storage.update_episodes(
+        [
+            EpisodeBuffer(
+                observations=[0, 1, 2],
+                actions={"key": [1, 2]},
+                rewards=[1.0, 2.0],
+                terminations=[False, True],
+                truncations=[False, False],
+            )
+        ]
+    )
+
+    (episode,) = storage.get_episodes([0])
+    episode["observations"] += 1
+    episode["actions"]["key"] += 1
+    episode["rewards"] *= 10
+    episode["terminations"][:] = False
+    episode["truncations"][:] = True
+    np.testing.assert_array_equal(episode["observations"], [1, 2, 3])
+    np.testing.assert_array_equal(episode["rewards"], [10, 20])
+
+    (stored,) = storage.get_episodes([0])
+    np.testing.assert_array_equal(stored["observations"], [0, 1, 2])
+    np.testing.assert_array_equal(stored["actions"]["key"], [1, 2])
+    np.testing.assert_array_equal(stored["rewards"], [1, 2])
+    np.testing.assert_array_equal(stored["terminations"], [False, True])
+    np.testing.assert_array_equal(stored["truncations"], [False, False])
+
+
 @pytest.mark.parametrize("data_format", ["arrow", "parquet"])
 @pytest.mark.parametrize(
     "dtype,value",

@@ -118,9 +118,9 @@ class ArrowStorage(MinariStorage):
                 episode["actions"][:-1],
                 jpeg_encoding=self._read_jpeg_encoding,
             ),
-            "rewards": np.asarray(episode["rewards"])[:-1],
-            "terminations": np.asarray(episode["terminations"])[:-1],
-            "truncations": np.asarray(episode["truncations"])[:-1],
+            "rewards": _to_writable_numpy(episode["rewards"])[:-1],
+            "terminations": _to_writable_numpy(episode["terminations"])[:-1],
+            "truncations": _to_writable_numpy(episode["truncations"])[:-1],
             "infos": (
                 _decode_info(episode["infos"])
                 if "infos" in episode.column_names
@@ -348,6 +348,11 @@ def _encode_space(
         return pa.array(values + [None] * pad)
 
 
+def _to_writable_numpy(values: pa.Array) -> np.ndarray:
+    # By default, Arrow returns a read-only view of its buffer when it can.
+    return values.to_numpy(zero_copy_only=False, writable=True)
+
+
 def _decode_space(space, values: pa.Array, jpeg_encoding: bool | None = True):
     if isinstance(space, gym.spaces.Dict):
         return {
@@ -392,7 +397,7 @@ def _decode_space(space, values: pa.Array, jpeg_encoding: bool | None = True):
             data = np.stack(values.to_numpy(zero_copy_only=False))
         return data.reshape(-1, *space.shape)
     elif isinstance(space, gym.spaces.Discrete):
-        return values.to_numpy()
+        return _to_writable_numpy(values)
     else:
         return values.to_pylist()
 
