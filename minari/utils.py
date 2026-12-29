@@ -500,8 +500,13 @@ def create_dataset_from_buffers(
             )
 
             gym_env: gym.Env = gym.make(env) if isinstance(env, (str, EnvSpec)) else env
-            observation_space = observation_space or gym_env.observation_space
-            action_space = action_space or gym_env.action_space
+            try:
+                observation_space = observation_space or gym_env.observation_space
+                action_space = action_space or gym_env.action_space
+            finally:
+                # An environment passed by the user stays open.
+                if gym_env is not env:
+                    gym_env.close()
 
         namespace = parse_dataset_id(dataset_id)[0]
         if namespace is not None and namespace not in list_local_namespaces():
