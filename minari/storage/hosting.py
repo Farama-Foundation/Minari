@@ -24,13 +24,19 @@ def upload_dataset(dataset_id: str, token: str):
 
     If you would like to upload a dataset please first get in touch with the Farama team at contact@farama.org.
 
+    If the dataset is a combination of other datasets, those are uploaded too, except the ones that are already in the remote.
+
     Args:
         dataset_id (str): name id of the local Minari dataset
         token (str): token used for authenticating to the remote storage.
             Notice, that for GCP, this is the path to the service account key file, while for Hugging Face, this is the API token.
     """
     # Avoid circular import
-    from minari.namespace import list_remote_namespaces, upload_namespace
+    from minari.namespace import (
+        list_remote_namespaces,
+        namespace_hierarchy,
+        upload_namespace,
+    )
 
     remote_datasets = list_remote_datasets()
     if dataset_id in remote_datasets.keys():
@@ -42,16 +48,27 @@ def upload_dataset(dataset_id: str, token: str):
         return
 
     cloud_storage = get_cloud_storage(token=token)
-    namespace, _, _ = parse_dataset_id(dataset_id)
-    if namespace is not None and namespace not in list_remote_namespaces():
-        upload_namespace(namespace, token)
+    remote_dataset_ids = set(remote_datasets)
+    remote_namespaces = set(list_remote_namespaces())
 
     datasets_to_upload = [dataset_id]
     while len(datasets_to_upload):
         dataset_id = datasets_to_upload.pop()
+        if dataset_id in remote_dataset_ids:
+            # A sub-dataset of a combined dataset can already be hosted.
+            # The local copy can differ, so don't replace the hosted one.
+            print(f"Skipping dataset {dataset_id}, it is already in remote")
+            continue
+
+        # The sub-datasets can be in other namespaces than the combined one.
+        namespace, _, _ = parse_dataset_id(dataset_id)
+        if namespace is not None and namespace not in remote_namespaces:
+            upload_namespace(namespace, token)
+            remote_namespaces.update(namespace_hierarchy(namespace))
 
         print(f"Uploading dataset {dataset_id}")
         cloud_storage.upload_dataset(dataset_id)
+        remote_dataset_ids.add(dataset_id)
 
         dataset = load_dataset(dataset_id)
         combined_datasets = dataset.spec.combined_datasets

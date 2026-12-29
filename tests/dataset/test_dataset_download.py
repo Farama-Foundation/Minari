@@ -440,3 +440,28 @@ def test_missing_namespace_error_names_the_remote(fake_remotes):
         download_namespace_metadata("ns", remote_path="hf://user")
     with pytest.raises(ValueError, match="doesn't exist in the remote 'hf://default'"):
         download_namespace_metadata("ns")
+
+
+def test_upload_combined_dataset(fake_remotes, monkeypatch):
+    """Hosted sub-datasets are not replaced, and missing namespaces are created."""
+    remote = fake_remotes["hf://default"]
+    uploads, namespaces = [], []
+    monkeypatch.setattr(remote, "upload_dataset", uploads.append, raising=False)
+    monkeypatch.setattr(remote, "upload_namespace", namespaces.append, raising=False)
+
+    _publish(remote, "ns/hosted-v0")
+    datasets = []
+    for dataset_id in ["ns/hosted-v0", "other/local-v0"]:
+        env = DataCollector(gym.make("CartPole-v1"), data_format="hdf5")
+        datasets.append(
+            create_dummy_dataset_with_collecter_env_helper(
+                dataset_id, env, num_episodes=2
+            )
+        )
+        env.close()
+    minari.combine_datasets(datasets, "ns/all-v0")
+
+    minari.upload_dataset("ns/all-v0", token="token")
+
+    assert uploads == ["ns/all-v0", "other/local-v0"]
+    assert namespaces == ["other"]
