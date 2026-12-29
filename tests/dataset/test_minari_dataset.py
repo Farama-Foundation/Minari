@@ -1,3 +1,4 @@
+import importlib.metadata
 import json
 import os
 import re
@@ -451,6 +452,35 @@ def test_parse_gen_dataset_id_inverse_backward(namespace, dataset_name, version)
     """Check parse_dataset_id() and gen_dataset_id() are inverses. Backward direction."""
     attrs = (namespace, dataset_name, version)
     assert attrs == parse_dataset_id(gen_dataset_id(*attrs))
+
+
+def test_requirements_that_do_not_warn(monkeypatch):
+    env = DataCollector(gym.make("CartPole-v1"))
+    dataset = create_dummy_dataset_with_collecter_env_helper(
+        "dummy-test-v0",
+        env,
+        requirements=[
+            "non-existent-package; python_version < '3'",
+            "pre-release-package>=1.0",
+        ],
+    )
+    get_version = importlib.metadata.version
+    monkeypatch.setattr(
+        importlib.metadata,
+        "version",
+        lambda name: "1.1.0rc1" if name == "pre-release-package" else get_version(name),
+    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        dataset.recover_environment()
+
+    # A marker that applies still reports the missing package.
+    dataset.storage.update_metadata(
+        {"requirements": ["non-existent-package; python_version >= '3'"]}
+    )
+    with pytest.warns(Warning, match="is not installed"):
+        dataset.recover_environment()
 
 
 def test_requirements():

@@ -205,6 +205,10 @@ class MinariDataset:
                 )
                 continue
 
+            if req.marker is not None and not req.marker.evaluate():
+                # For example, `; sys_platform == "linux"` on another platform.
+                continue
+
             try:
                 installed_version = Version(importlib.metadata.version(req.name))
             except importlib.metadata.PackageNotFoundError:
@@ -213,7 +217,8 @@ class MinariDataset:
                     stacklevel=2,
                 )
             else:
-                if not req.specifier.contains(installed_version):
+                # Like pip, accept a pre-release that is already installed.
+                if not req.specifier.contains(installed_version, prereleases=True):
                     warnings.warn(
                         f"Installed {req.name} version {installed_version} does not meet the requirement {req.specifier}.\n"
                         f'We recommend to install the required version with `pip install "{req_str}"`',
