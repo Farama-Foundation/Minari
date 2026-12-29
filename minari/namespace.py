@@ -44,11 +44,13 @@ def create_namespace(
     metadata = copy.deepcopy(kwargs)
     if description is not None:
         metadata["description"] = description
+    # Encode first, so that invalid metadata doesn't leave a broken namespace.
+    encoded_metadata = json.dumps(metadata)
     directory = get_dataset_path(namespace)
     os.makedirs(directory, exist_ok=True)
 
     with open(directory / NAMESPACE_METADATA_FILENAME, "w") as file:
-        json.dump(metadata, file)
+        file.write(encoded_metadata)
 
     local_namespaces = list_local_namespaces()
     for parent_namespace in namespace_hierarchy(namespace):
@@ -80,9 +82,12 @@ def update_namespace_metadata(
     metadata = copy.deepcopy(kwargs)
     metadata["description"] = description
     metadata_filepath = get_dataset_path(namespace) / NAMESPACE_METADATA_FILENAME
+    # Opening the file truncates it, so encode first to keep the stored metadata
+    # if the new one is invalid.
+    encoded_metadata = json.dumps(metadata)
 
     with open(metadata_filepath, "w") as file:
-        json.dump(metadata, file)
+        file.write(encoded_metadata)
 
 
 def get_namespace_metadata(namespace: str) -> dict[str, Any]:
