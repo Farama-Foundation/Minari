@@ -364,9 +364,14 @@ class MinariDataset:
     def total_steps(self) -> int:
         """Total episodes steps in the Minari dataset."""
         if self._total_steps is None:
-            self._total_steps = 0
-            for m in self.iterate_episode_metadata():
-                self._total_steps += m["total_steps"]
+            metadata = self.iterate_episode_metadata()
+            try:
+                total_steps = sum(m["total_steps"] for m in metadata)
+            finally:
+                close = getattr(metadata, "close", None)
+                if close is not None:
+                    close()
+            self._total_steps = total_steps
         return int(self._total_steps)
 
     @property
