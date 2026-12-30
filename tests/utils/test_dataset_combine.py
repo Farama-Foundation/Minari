@@ -1,3 +1,5 @@
+import json
+import warnings
 from pathlib import Path
 
 import gymnasium as gym
@@ -365,3 +367,167 @@ def test_combine_dataset_views(data_format, selection):
 
     assert source.total_episodes == 6
     assert source.storage.total_episodes == 6
+
+
+def _create_eval_test_dataset(
+    dataset_id: str, eval_map: str, ref_max_score: float, data_format: str
+) -> MinariDataset:
+    env = DataCollector(
+        gym.make("FrozenLake-v1", map_name="4x4"), data_format=data_format
+    )
+    env.reset(seed=0)
+    env.step(0)
+    return env.create_dataset(
+        dataset_id,
+        eval_env=gym.make("FrozenLake-v1", map_name=eval_map),
+        ref_min_score=0.0,
+        ref_max_score=ref_max_score,
+    )
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_combine_keeps_eval_env_and_reference_scores(data_format):
+    datasets = [
+        _create_eval_test_dataset(f"lake-{i}-v0", "8x8", 2.0, data_format)
+        for i in range(2)
+    ]
+    # gymnasium 0.29 stored a key that later versions dropped
+    spec = datasets[1].storage.metadata["eval_env_spec"]
+    old_spec = spec.replace("{", '{"autoreset": false, ', 1)
+    datasets[1].storage.update_metadata({"eval_env_spec": old_spec})
+    datasets[1] = minari.load_dataset("lake-1-v0")
+
+    combine_datasets(datasets, "lake-combined-v0")
+
+    combined = minari.load_dataset("lake-combined-v0")
+    eval_env = combined.recover_environment(eval_env=True)
+    assert eval_env.observation_space == gym.spaces.Discrete(64)
+    assert minari.get_normalized_score(combined, np.array(1.0)) == 0.5
+
+
+@pytest.mark.parametrize(
+    "eval_map,ref_max_score,kept",
+    [
+        ("4x4", 1.0, set()),
+        ("8x8", 2.0, {"eval_env_spec", "ref_min_score"}),
+    ],
+)
+def test_combine_warns_on_different_evaluation_metadata(eval_map, ref_max_score, kept):
+    datasets = [
+        _create_eval_test_dataset("lake-0-v0", "8x8", 1.0, "hdf5"),
+        _create_eval_test_dataset("lake-1-v0", eval_map, ref_max_score, "hdf5"),
+    ]
+
+    with pytest.warns(UserWarning, match="does not store"):
+        combined = combine_datasets(datasets, "lake-combined-v0")
+
+    keys = {"eval_env_spec", "ref_min_score", "ref_max_score"}
+    assert keys & combined.storage.metadata.keys() == kept
+
+
+def _create_cartpole_dataset(
+    dataset_id: str, max_episode_steps: int, eval_steps: int | None, with_scores=True
+) -> MinariDataset:
+    env = DataCollector(gym.make("CartPole-v1", max_episode_steps=max_episode_steps))
+    env.reset(seed=0)
+    env.step(0)
+    eval_env = None
+    if eval_steps is not None:
+        eval_env = gym.make("CartPole-v1", max_episode_steps=eval_steps)
+    scores = {"ref_min_score": 0.0, "ref_max_score": 2.0} if with_scores else {}
+    return env.create_dataset(dataset_id, eval_env=eval_env, **scores)
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [
+        [(5, None), (10, None)],
+        [(5, 5), (10, None)],
+        [(5, None), (10, 5), (10, None)],
+    ],
+)
+def test_combine_drops_scores_of_different_eval_horizons(steps):
+    datasets = [
+        _create_cartpole_dataset(f"cartpole-{i}-v0", *step)
+        for i, step in enumerate(steps)
+    ]
+
+    with pytest.warns(UserWarning, match="does not store"):
+        combine_datasets(datasets, "cartpole-combined-v0")
+
+    combined = minari.load_dataset("cartpole-combined-v0")
+    keys = {"eval_env_spec", "ref_min_score", "ref_max_score"}
+    assert not keys & combined.storage.metadata.keys()
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [
+        [(5, None), (5, None)],
+        [(5, None), (5, 5)],
+        [(5, 5), (5, None)],
+        [(5, None), (10, 5)],
+        [(5, None), (10, 5), (5, 5)],
+    ],
+)
+def test_combine_keeps_scores_of_equal_eval_horizons(steps):
+    datasets = [
+        _create_cartpole_dataset(f"cartpole-{i}-v0", *step)
+        for i, step in enumerate(steps)
+    ]
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*does not store")
+        combine_datasets(datasets, "cartpole-combined-v0")
+
+    combined = minari.load_dataset("cartpole-combined-v0")
+    eval_env = combined.recover_environment(eval_env=True)
+    assert eval_env.spec is not None
+    assert eval_env.spec.max_episode_steps == 5
+    assert minari.get_normalized_score(combined, np.array(1.0)) == 0.5
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_combine_reads_eval_env_updated_after_loading(order):
+    datasets = [_create_cartpole_dataset(f"cartpole-{i}-v0", 5, 5) for i in range(2)]
+    ten_steps = gym.make("CartPole-v1", max_episode_steps=10).spec
+    assert ten_steps is not None
+    datasets[1].storage.update_metadata({"eval_env_spec": ten_steps.to_json()})
+
+    with pytest.warns(UserWarning, match="does not store"):
+        combine_datasets([datasets[i] for i in order], "cartpole-combined-v0")
+
+    combined = minari.load_dataset("cartpole-combined-v0")
+    keys = {"eval_env_spec", "ref_min_score", "ref_max_score"}
+    assert not keys & combined.storage.metadata.keys()
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_combine_accepts_eval_env_without_vector_entry_point(order):
+    datasets = [_create_cartpole_dataset(f"cartpole-{i}-v0", 5, 5) for i in range(2)]
+    old_spec = json.loads(datasets[1].storage.metadata["eval_env_spec"])
+    assert old_spec["vector_entry_point"] is not None
+    old_spec["vector_entry_point"] = None
+    datasets[1].storage.update_metadata({"eval_env_spec": json.dumps(old_spec)})
+    datasets[1] = minari.load_dataset("cartpole-1-v0")
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*does not store")
+        combine_datasets([datasets[i] for i in order], "cartpole-combined-v0")
+
+    combined = minari.load_dataset("cartpole-combined-v0")
+    eval_env = combined.recover_environment(eval_env=True)
+    assert eval_env.spec is not None
+    assert eval_env.spec.max_episode_steps == 5
+    assert minari.get_normalized_score(combined, np.array(1.0)) == 0.5
+
+
+def test_combine_without_evaluation_metadata_does_not_warn():
+    datasets = [
+        _create_cartpole_dataset(f"cartpole-{steps}-v0", steps, None, with_scores=False)
+        for steps in (5, 10)
+    ]
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*does not store")
+        combine_datasets(datasets, "cartpole-combined-v0")

@@ -16,7 +16,7 @@ from gymnasium.envs.registration import EnvSpec
 from gymnasium.wrappers import RecordEpisodeStatistics
 
 from minari.data_collector.episode_buffer import EpisodeBuffer
-from minari.dataset._env_spec import resolve_env_spec
+from minari.dataset._env_spec import EnvSpecError, parse_env_spec, resolve_env_spec
 from minari.dataset.minari_dataset import MinariDataset, parse_dataset_id
 from minari.dataset.minari_storage import MinariStorage
 from minari.namespace import create_namespace, list_local_namespaces
@@ -116,6 +116,52 @@ class RandomPolicy:
         return self.action_space.sample()
 
 
+def _get_evaluation_env_spec(metadata: dict[str, Any]) -> EnvSpec | None:
+    """Return the spec that `recover_environment(eval_env=True)` uses after a reload."""
+    stored_spec = metadata.get("eval_env_spec")
+    if stored_spec is None:
+        stored_spec = metadata.get("env_spec")
+    if stored_spec is None:
+        return None
+    spec = parse_env_spec(stored_spec)
+    try:
+        return resolve_env_spec(spec)
+    except EnvSpecError:  # not registered here, compare it as stored
+        return spec
+
+
+def _get_common_evaluation_metadata(datasets: list[MinariDataset]) -> dict[str, Any]:
+    """Return the evaluation env spec and reference scores that all datasets share."""
+    keys = ["eval_env_spec", "ref_min_score", "ref_max_score"]
+    metadata = [dataset.storage.metadata for dataset in datasets]
+    # the metadata can be newer than the specs that the datasets loaded
+    eval_env_specs = [_get_evaluation_env_spec(data) for data in metadata]
+    if any(spec != eval_env_specs[0] for spec in eval_env_specs):
+        # reference scores only apply to the environment they were measured in
+        different = keys
+    else:
+        different = [
+            key
+            for key in keys[1:]
+            if any(data.get(key) != metadata[0].get(key) for data in metadata)
+        ]
+    # the first stored value of each key; not all datasets need an `eval_env_spec`
+    stored = {
+        key: data[key]
+        for key in keys
+        for data in reversed(metadata)
+        if data.get(key) is not None
+    }
+    dropped = [key for key in different if key in stored]
+    if dropped:
+        warnings.warn(
+            "The datasets to combine have different evaluation environments or "
+            f"reference scores. The combined dataset does not store {dropped}.",
+            stacklevel=3,
+        )
+    return {key: value for key, value in stored.items() if key not in different}
+
+
 def combine_datasets(datasets_to_combine: list[MinariDataset], new_dataset_id: str):
     """Combine a group of MinariDataset in to a single dataset with its own name id.
 
@@ -128,6 +174,10 @@ def combine_datasets(datasets_to_combine: list[MinariDataset], new_dataset_id: s
     and JPEG-encoded again, which adds further compression loss.
     All datasets must have equal observation and action spaces, including when
     no environment spec is stored.
+    The evaluation environment spec and the reference scores are kept if they are
+    the same in all datasets. Otherwise they are left out with a warning. If the
+    evaluation environments differ, the reference scores are left out too.
+    A dataset without an evaluation environment is compared by its `env_spec`.
 
     Args:
         datasets_to_combine (list[MinariDataset]): list of datasets to be combined
@@ -137,6 +187,7 @@ def combine_datasets(datasets_to_combine: list[MinariDataset], new_dataset_id: s
         combined_dataset (MinariDataset): the resulting MinariDataset
     """
     combined_dataset_env_spec = validate_datasets_to_combine(datasets_to_combine)
+    evaluation_metadata = _get_common_evaluation_metadata(datasets_to_combine)
 
     namespace = parse_dataset_id(new_dataset_id)[0]
     if namespace is not None and namespace not in list_local_namespaces():
@@ -162,6 +213,7 @@ def combine_datasets(datasets_to_combine: list[MinariDataset], new_dataset_id: s
                 dataset.spec.dataset_id for dataset in datasets_to_combine
             ],
             "minari_version": __version__,
+            **evaluation_metadata,
         }
     )
 
