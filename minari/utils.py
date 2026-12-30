@@ -16,7 +16,7 @@ from gymnasium.envs.registration import EnvSpec
 from gymnasium.wrappers import RecordEpisodeStatistics
 
 from minari.data_collector.episode_buffer import EpisodeBuffer
-from minari.dataset._env_spec import resolve_env_spec
+from minari.dataset._env_spec import EnvSpecError, parse_env_spec, resolve_env_spec
 from minari.dataset.minari_dataset import MinariDataset, parse_dataset_id
 from minari.dataset.minari_storage import MinariStorage
 from minari.namespace import create_namespace, list_local_namespaces
@@ -116,15 +116,26 @@ class RandomPolicy:
         return self.action_space.sample()
 
 
+def _get_evaluation_env_spec(metadata: dict[str, Any]) -> EnvSpec | None:
+    """Return the spec that `recover_environment(eval_env=True)` uses after a reload."""
+    stored_spec = metadata.get("eval_env_spec")
+    if stored_spec is None:
+        stored_spec = metadata.get("env_spec")
+    if stored_spec is None:
+        return None
+    spec = parse_env_spec(stored_spec)
+    try:
+        return resolve_env_spec(spec)
+    except EnvSpecError:  # not registered here, compare it as stored
+        return spec
+
+
 def _get_common_evaluation_metadata(datasets: list[MinariDataset]) -> dict[str, Any]:
     """Return the evaluation env spec and reference scores that all datasets share."""
     keys = ["eval_env_spec", "ref_min_score", "ref_max_score"]
     metadata = [dataset.storage.metadata for dataset in datasets]
-    # `recover_environment` evaluates in `env_spec` when there is no `eval_env_spec`
-    eval_env_specs = [
-        dataset.env_spec if dataset._eval_env_spec is None else dataset._eval_env_spec
-        for dataset in datasets
-    ]
+    # the metadata can be newer than the specs that the datasets loaded
+    eval_env_specs = [_get_evaluation_env_spec(data) for data in metadata]
     if any(spec != eval_env_specs[0] for spec in eval_env_specs):
         # reference scores only apply to the environment they were measured in
         different = keys

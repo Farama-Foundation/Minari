@@ -16,7 +16,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import Version
 
 from minari.data_collector.episode_buffer import EpisodeBuffer
-from minari.dataset._env_spec import resolve_env_spec
+from minari.dataset._env_spec import parse_env_spec, resolve_env_spec
 from minari.dataset.episode_data import EpisodeData
 from minari.dataset.minari_storage import MinariStorage, PathLike
 
@@ -138,23 +138,13 @@ class MinariDataset:
         env_spec = metadata.get("env_spec")
         if env_spec is not None:
             assert isinstance(env_spec, str)
-            env_spec = (  # for gymnasium 1.0.0 compatibility
-                env_spec.replace('"order_enforce": true,', "")
-                .replace('"apply_api_compatibility": false,', "")
-                .replace('"autoreset": false, ', "")
-            )
-            env_spec = EnvSpec.from_json(env_spec)
+            env_spec = parse_env_spec(env_spec)
         self._env_spec = env_spec
 
         eval_env_spec = metadata.get("eval_env_spec")
         if eval_env_spec is not None:
             assert isinstance(eval_env_spec, str)
-            eval_env_spec = (  # for gymnasium 1.0.0 compatibility
-                eval_env_spec.replace('"order_enforce": true,', "")
-                .replace('"apply_api_compatibility": false,', "")
-                .replace('"autoreset": false, ', "")
-            )
-            eval_env_spec = EnvSpec.from_json(eval_env_spec)
+            eval_env_spec = parse_env_spec(eval_env_spec)
         self._eval_env_spec = eval_env_spec
 
         dataset_id = metadata["dataset_id"]

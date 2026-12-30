@@ -8,6 +8,16 @@ class EnvSpecError(ValueError):
     """The saved environment cannot be reconstructed from the local registry."""
 
 
+def parse_env_spec(spec: str) -> EnvSpec:
+    """Read an environment spec stored in the metadata of a dataset."""
+    spec = (  # for gymnasium 1.0.0 compatibility
+        spec.replace('"order_enforce": true,', "")
+        .replace('"apply_api_compatibility": false,', "")
+        .replace('"autoreset": false, ', "")
+    )
+    return EnvSpec.from_json(spec)
+
+
 def resolve_env_spec(spec: EnvSpec, *, for_spaces: bool = False) -> EnvSpec:
     """Resolve executable parts of a dataset spec from the local Gymnasium registry."""
     # Look up the exact ID without Gymnasium's module imports or version selection.

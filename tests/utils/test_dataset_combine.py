@@ -1,3 +1,4 @@
+import json
 import warnings
 from pathlib import Path
 
@@ -478,6 +479,41 @@ def test_combine_keeps_scores_of_equal_eval_horizons(steps):
     with warnings.catch_warnings():
         warnings.filterwarnings("error", message=".*does not store")
         combine_datasets(datasets, "cartpole-combined-v0")
+
+    combined = minari.load_dataset("cartpole-combined-v0")
+    eval_env = combined.recover_environment(eval_env=True)
+    assert eval_env.spec is not None
+    assert eval_env.spec.max_episode_steps == 5
+    assert minari.get_normalized_score(combined, np.array(1.0)) == 0.5
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_combine_reads_eval_env_updated_after_loading(order):
+    datasets = [_create_cartpole_dataset(f"cartpole-{i}-v0", 5, 5) for i in range(2)]
+    ten_steps = gym.make("CartPole-v1", max_episode_steps=10).spec
+    assert ten_steps is not None
+    datasets[1].storage.update_metadata({"eval_env_spec": ten_steps.to_json()})
+
+    with pytest.warns(UserWarning, match="does not store"):
+        combine_datasets([datasets[i] for i in order], "cartpole-combined-v0")
+
+    combined = minari.load_dataset("cartpole-combined-v0")
+    keys = {"eval_env_spec", "ref_min_score", "ref_max_score"}
+    assert not keys & combined.storage.metadata.keys()
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_combine_accepts_eval_env_without_vector_entry_point(order):
+    datasets = [_create_cartpole_dataset(f"cartpole-{i}-v0", 5, 5) for i in range(2)]
+    old_spec = json.loads(datasets[1].storage.metadata["eval_env_spec"])
+    assert old_spec["vector_entry_point"] is not None
+    old_spec["vector_entry_point"] = None
+    datasets[1].storage.update_metadata({"eval_env_spec": json.dumps(old_spec)})
+    datasets[1] = minari.load_dataset("cartpole-1-v0")
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*does not store")
+        combine_datasets([datasets[i] for i in order], "cartpole-combined-v0")
 
     combined = minari.load_dataset("cartpole-combined-v0")
     eval_env = combined.recover_environment(eval_env=True)
