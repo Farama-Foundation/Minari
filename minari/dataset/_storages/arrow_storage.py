@@ -142,6 +142,8 @@ class ArrowStorage(MinariStorage):
                 episode_id = (
                     episode_data.id if episode_data.id is not None else total_episodes
                 )
+                if not 0 <= episode_id <= total_episodes:
+                    raise ValueError("Invalid episode id; ids must be sequential.")
                 metadata_path = self.data_path / str(episode_id) / "metadata.json"
                 appending = episode_id < total_episodes and metadata_path.exists()
                 observations = _encode_space(

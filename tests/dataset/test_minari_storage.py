@@ -1368,6 +1368,38 @@ def _make_steps(num_obs, rewards, **kwargs):
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
+@pytest.mark.parametrize("bad_id", [-1, 2])
+@pytest.mark.parametrize("valid_first", [False, True])
+def test_update_episodes_rejects_nonsequential_ids(
+    tmp_path, data_format, bad_id, valid_first
+):
+    """Invalid IDs cannot create orphaned episodes or make earlier writes unreadable."""
+    box = spaces.Box(-10, 10, (1,), np.float32)
+    path = tmp_path / "dataset"
+    storage = MinariStorage.new(path, box, box, data_format=data_format)
+    buffer = [_make_steps(2, np.array([1.0]), id=0)] if valid_first else []
+    buffer.append(_make_steps(2, np.array([9.0]), id=bad_id))
+    with pytest.raises(ValueError, match="Invalid episode id"):
+        storage.update_episodes(buffer)
+
+    storage = MinariStorage.read(path)
+    n = int(valid_first)
+    assert storage.total_episodes == storage.total_steps == n
+    assert [ep["id"] for ep in storage.get_episodes(range(n))] == list(range(n))
+    assert [m["id"] for m in storage.get_episode_metadata(range(n))] == list(range(n))
+    assert not (path / str(bad_id)).exists()
+
+    storage.update_episodes([_make_steps(2, np.array([2.0]), id=n)])
+    storage.update_episodes([_make_steps(1, np.array([3.0]), id=n)])
+    storage = MinariStorage.read(path)
+    assert storage.total_episodes == n + 1
+    assert storage.total_steps == n + 2
+    assert [ep["rewards"].tolist() for ep in storage.get_episodes(range(n + 1))] == (
+        [[1.0], [2.0, 3.0]] if valid_first else [[2.0, 3.0]]
+    )
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
 @pytest.mark.parametrize(
     "stored, new",
     [

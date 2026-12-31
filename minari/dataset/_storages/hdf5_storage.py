@@ -175,9 +175,8 @@ class HDF5Storage(MinariStorage):
                     episode_id = (
                         eps_buff.id if eps_buff.id is not None else total_episodes
                     )
-                    assert episode_id <= total_episodes, (
-                        "Invalid episode id; ids must be sequential."
-                    )
+                    if not 0 <= episode_id <= total_episodes:
+                        raise ValueError("Invalid episode id; ids must be sequential.")
                     if episode_id < total_episodes:
                         stored = file[f"episode_{episode_id}"]
                         assert isinstance(stored, h5py.Group)

@@ -346,6 +346,10 @@ class MinariStorage(ABC):
             episodes (Iterable[EpisodeBuffer]): list of episodes buffer.
             They must contain the keys specified in EpsiodeData dataclass, except for `id` which is optional.
             If `id` is specified and exists, the new data is appended to the one in the storage.
+            If `id` is specified for a new episode, it must equal the current episode count.
+
+        Raises:
+            ValueError: If an episode ID is negative or skips an episode ID.
         """
         ...
 
