@@ -65,6 +65,41 @@ def test_combine_image_encoding(data_format, encodings):
             np.testing.assert_array_equal(copied.observations, source)
 
 
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_combine_string_infos(data_format):
+    """String infos can be combined across storage backends."""
+    space = gym.spaces.Box(0.0, 1.0, (1,), dtype=np.float32)
+    words = ["start", "d\u00e9j\u00e0 vu"]
+    formats = [data_format, *(f for f in get_storage_keys() if f != data_format)]
+    datasets = [
+        minari.create_dataset_from_buffers(
+            f"strings-{source_format}-v0",
+            [
+                EpisodeBuffer(
+                    observations=[np.zeros(1, dtype=np.float32)] * 2,
+                    actions=[np.zeros(1, dtype=np.float32)],
+                    rewards=[0.0],
+                    terminations=[True],
+                    truncations=[False],
+                    infos={"phase": words, "nested": {"label": words}},
+                )
+            ],
+            observation_space=space,
+            action_space=space,
+            data_format=source_format,
+        )
+        for source_format in formats
+    ]
+
+    combined = combine_datasets(datasets, "combined-strings-v0")
+
+    assert combined.storage.FORMAT == data_format
+    assert combined.total_episodes == len(formats)
+    for episode in combined:
+        assert list(episode.infos["phase"]) == words
+        assert list(episode.infos["nested"]["label"]) == words
+
+
 def _check_env_recovery(gymnasium_environment: gym.Env, dataset: MinariDataset):
     """Test that the recovered environment from MinariDataset is the same as the one used to generate the dataset.
 

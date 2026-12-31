@@ -423,6 +423,8 @@ def _add_episode_to_group(
             dtype = None
             if all(isinstance(elem, str) for elem in data):
                 dtype = h5py.string_dtype(encoding="utf-8")
+                # h5py can't write NumPy unicode arrays, such as infos read from Arrow
+                data = list(data)
             dshape = getattr(next(iter(data), None), "shape", ())
 
             episode_group.create_dataset(
