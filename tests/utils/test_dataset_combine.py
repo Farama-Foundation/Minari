@@ -93,7 +93,7 @@ def test_combine_string_infos(data_format):
 
     combined = combine_datasets(datasets, "combined-strings-v0")
 
-    assert combined.storage.FORMAT == data_format
+    assert data_format == combined.storage.FORMAT
     assert combined.total_episodes == len(formats)
     for episode in combined:
         assert list(episode.infos["phase"]) == words
