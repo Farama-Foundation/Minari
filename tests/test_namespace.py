@@ -193,3 +193,11 @@ def test_download_namespace_metadata(namespace):
         ValueError, match="doesn't exist in the remote 'hf://farama-minari'"
     ):
         download_namespace_metadata("non_existent_namespace")
+
+
+def test_list_local_datasets_skips_malformed_id(tmp_path, monkeypatch):
+    monkeypatch.setenv("MINARI_DATASETS_PATH", str(tmp_path))
+    (tmp_path / "my_backup" / "data").mkdir(parents=True)
+    with pytest.warns(UserWarning, match="Misconfigured dataset named my_backup"):
+        datasets = minari.list_local_datasets()
+    assert "my_backup" not in datasets

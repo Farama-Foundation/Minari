@@ -148,7 +148,7 @@ def list_local_datasets(
 
     recurse_directories(datasets_path, prefix or "")
 
-    dataset_ids = sorted(dataset_ids, key=dataset_id_sort_key)
+    dataset_ids = sorted(dataset_ids)
 
     local_datasets = {}
     for dst_id in dataset_ids:
@@ -161,17 +161,19 @@ def list_local_datasets(
                 raise ValueError(
                     f"Namespace location '{dst_id}' does not match id '{metadata_id}'."
                 )
+
+            namespace, dataset_name, version = parse_dataset_id(dst_id)
+            minari_version = metadata["minari_version"]
         except Exception as e:
             warnings.warn(f"Misconfigured dataset named {dst_id}: {e}", stacklevel=2)
             continue
 
         if (
             compatible_minari_version
-            and metadata["minari_version"] not in supported_dataset_versions
+            and minari_version not in supported_dataset_versions
         ):
             continue
 
-        namespace, dataset_name, version = parse_dataset_id(dst_id)
         dataset = gen_dataset_id(namespace, dataset_name)
 
         if latest_version:
@@ -182,9 +184,11 @@ def list_local_datasets(
 
     if latest_version:
         # Return dict = {'dataset_id': metadata}
-        return {f"{x[0]}-v{x[1][0]}": x[1][1] for x in local_datasets.items()}
+        result = {f"{x[0]}-v{x[1][0]}": x[1][1] for x in local_datasets.items()}
     else:
-        return local_datasets
+        result = local_datasets
+
+    return dict(sorted(result.items(), key=lambda item: dataset_id_sort_key(item[0])))
 
 
 def delete_dataset(dataset_id: str):
