@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
 
 import numpy as np
 
@@ -16,15 +15,15 @@ class EpisodeBuffer:
     `add_step_data`, keep rewards, terminations and truncations as lists.
     """
 
-    id: Optional[int] = None
-    seed: Optional[int] = None
-    options: Optional[dict] = None
+    id: int | None = None
+    seed: int | None = None
+    options: dict | None = None
     observations: list | dict | tuple | np.ndarray | None = None
     actions: list | dict | tuple | np.ndarray | None = None
     rewards: list | np.ndarray = field(default_factory=list)
     terminations: list | np.ndarray = field(default_factory=list)
     truncations: list | np.ndarray = field(default_factory=list)
-    infos: Optional[dict] = None
+    infos: dict | None = None
 
     def add_step_data(self, step_data: StepData) -> EpisodeBuffer:
         """Add step data dictionary to episode buffer.
@@ -50,7 +49,7 @@ class EpisodeBuffer:
         try:
             import jax.tree_util as jtu
         except ImportError:
-            raise ImportError(
+            raise ImportError(  # noqa: B904
                 'jax is not installed. Please install it using `pip install "minari[create]"`'
             )
 

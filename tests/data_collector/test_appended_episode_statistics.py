@@ -58,7 +58,7 @@ def test_appended_episode_statistics(data_format, callback, filtered):
     # excluded from the view used for appending.
     dataset = MinariDataset(dataset.storage.data_path)
     metadata = dataset.storage.get_episode_metadata(dataset.episode_indices)
-    for episode, values in zip(dataset, metadata):
+    for episode, values in zip(dataset, metadata, strict=False):
         rewards = episode.rewards
         assert values["rewards_sum"] == rewards.sum()
         assert values["rewards_mean"] == rewards.mean()
@@ -181,5 +181,5 @@ def test_failed_metadata_predicate_releases_hdf5_handle():
 
     # A caller may retain the traceback while continuing to use the dataset.
     dataset.storage.update_episode_metadata([{"reviewed": True}], [0])
-    assert list(dataset.storage.get_episode_metadata([0]))[0]["reviewed"]
+    assert next(iter(dataset.storage.get_episode_metadata([0])))["reviewed"]
     assert caught.value.args == ("invalid selection criterion",)

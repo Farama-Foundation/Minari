@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable, Optional
 
 
 class CloudStorage(ABC):
@@ -10,7 +10,7 @@ class CloudStorage(ABC):
     """
 
     @abstractmethod
-    def __init__(self, name: str, token: Optional[str]) -> None:
+    def __init__(self, name: str, token: str | None) -> None:
         """Initialize the cloud storage.
 
         Args:
@@ -30,7 +30,7 @@ class CloudStorage(ABC):
         ...
 
     @abstractmethod
-    def list_datasets(self, prefix: Optional[str] = None) -> Iterable[str]:
+    def list_datasets(self, prefix: str | None = None) -> Iterable[str]:
         """List all datasets in the remote server.
 
         Args:

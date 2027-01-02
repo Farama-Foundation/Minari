@@ -92,7 +92,9 @@ def test_combined_selected_episodes_keep_reset_metadata(data_format):
     assert [m["seed"] for m in metadata] == [12, 10]
     assert [m["options"] for m in metadata] == [{"x_init": 12}, {"x_init": 10}]
 
-    for combined_episode, source_id in zip(combined.iterate_episodes(), [2, 0]):
+    for combined_episode, source_id in zip(
+        combined.iterate_episodes(), [2, 0], strict=False
+    ):
         np.testing.assert_array_equal(
             combined_episode.observations, source_episodes[source_id].observations
         )

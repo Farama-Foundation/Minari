@@ -1,5 +1,5 @@
+from collections.abc import Iterable
 from types import SimpleNamespace
-from typing import Dict, Iterable, List, Optional
 
 import pytest
 
@@ -10,10 +10,10 @@ from minari.storage import hosting
 class FakeCloudStorage:
     """Minimal in-memory CloudStorage, to test listing without any remote."""
 
-    def __init__(self, dataset_ids: List[str]):
+    def __init__(self, dataset_ids: list[str]):
         self.dataset_ids = dataset_ids
 
-    def list_datasets(self, prefix: Optional[str] = None) -> Iterable[str]:
+    def list_datasets(self, prefix: str | None = None) -> Iterable[str]:
         for dataset_id in self.dataset_ids:
             if prefix is None or dataset_id.startswith(prefix):
                 yield dataset_id
@@ -31,7 +31,7 @@ class MovedCloudStorage(FakeCloudStorage):
 
 @pytest.fixture
 def patch_cloud_storage(monkeypatch):
-    def patch(dataset_ids: List[str]):
+    def patch(dataset_ids: list[str]):
         monkeypatch.setattr(
             hosting, "get_cloud_storage", lambda **_: FakeCloudStorage(dataset_ids)
         )
@@ -49,7 +49,7 @@ def patch_cloud_storage(monkeypatch):
     ],
 )
 def test_list_remote_datasets_latest_version_ignores_listing_order(
-    patch_cloud_storage, dataset_ids: List[str]
+    patch_cloud_storage, dataset_ids: list[str]
 ):
     """Only the highest version is returned, whatever order the remote lists them in.
 
@@ -120,7 +120,7 @@ def test_list_remote_datasets_all_versions(patch_cloud_storage):
     ],
 )
 def test_download_dataset_ignores_versions_of_other_datasets(
-    monkeypatch, versions: Dict[str, Optional[str]], dataset_id: str, match: str
+    monkeypatch, versions: dict[str, str | None], dataset_id: str, match: str
 ):
     """`maze-dense` shares the prefix of `maze`, but is another dataset."""
 

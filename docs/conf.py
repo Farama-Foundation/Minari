@@ -246,8 +246,10 @@ linkcheck_timeout = 30
 linkcheck_retries = 2
 # Towards Data Science returns HTTP 403 to linkcheck for this AntMaze citation.
 linkcheck_ignore = [
-    r"https://towardsdatascience\.com/fundamental-iterative-methods-of-"
-    r"reinforcement-learning-df8ff078652a$",
+    (
+        r"https://towardsdatascience\.com/fundamental-iterative-methods-of-"
+        r"reinforcement-learning-df8ff078652a$"
+    ),
 ]
 # GitHub renders line and heading anchors with JavaScript, so they can't be checked;
 # pytorch.org/docs/stable/ is a redirect page without the anchors

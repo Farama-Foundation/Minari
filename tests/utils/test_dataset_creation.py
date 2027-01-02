@@ -41,7 +41,7 @@ def test_generate_dataset_with_collector_env(dataset_id, env_id, register_dummy_
     env = DataCollector(env, record_infos=True)
     num_episodes = 10
     env.reset(seed=42)
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         done = False
         while not done:
             action = env.action_space.sample()
@@ -116,7 +116,7 @@ def test_record_infos_collector_env(info_override, register_dummy_envs):
 
     _, info_sample = env.reset(seed=42)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
         while not terminated and not truncated:
@@ -176,7 +176,7 @@ def test_generate_dataset_with_external_buffer(
     observation, _ = env.reset(seed=seed)
     episode_buffer = EpisodeBuffer(observations=observation, seed=seed)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
 
@@ -203,7 +203,9 @@ def test_generate_dataset_with_external_buffer(
 
     eval_env = gym.make(f"eval/{env_id}")
     for env_dataset_id, eval_env_dataset_id in zip(
-        [env, env.spec, env_id], [eval_env, eval_env.spec, f"eval/{env_id}"]
+        [env, env.spec, env_id],
+        [eval_env, eval_env.spec, f"eval/{env_id}"],
+        strict=False,
     ):
         # Create Minari dataset and store locally
         dataset = minari.create_dataset_from_buffers(
@@ -389,7 +391,7 @@ def test_encoding_consistency(data_format, observation_space):
                     channel_axis=2,
                 )
                 for original_image, encoded_decoded_image in zip(
-                    buffer_obs, dataset_obs
+                    buffer_obs, dataset_obs, strict=False
                 )
             ]
             assert np.min(ssim_score) > 0.3

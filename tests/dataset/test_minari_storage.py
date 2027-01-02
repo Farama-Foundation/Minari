@@ -218,7 +218,7 @@ def test_add_episodes(tmp_dataset_dir, data_format, observation_space):
     assert storage.total_steps == n_episodes * steps_per_episode
 
     storage_episodes = storage.get_episodes(range(n_episodes))
-    for ep, storage_ep in zip(episodes, storage_episodes):
+    for ep, storage_ep in zip(episodes, storage_episodes, strict=False):
         assert np.all(ep.observations == storage_ep["observations"])
         assert np.all(ep.actions == storage_ep["actions"])
         assert np.all(ep.rewards == storage_ep["rewards"])
@@ -426,7 +426,7 @@ def test_get_episodes_from_iterator(tmp_dataset_dir, data_format):
 
     storage_episodes = list(storage.get_episodes(iter([2, 0])))
     assert [ep["id"] for ep in storage_episodes] == [2, 0]
-    for ep_id, storage_ep in zip([2, 0], storage_episodes):
+    for ep_id, storage_ep in zip([2, 0], storage_episodes, strict=False):
         assert np.all(episodes[ep_id].observations == storage_ep["observations"])
         assert np.all(episodes[ep_id].rewards == storage_ep["rewards"])
 
@@ -458,7 +458,7 @@ def test_long_episode_round_trip(tmp_dataset_dir, data_format):
 
     storage_episodes = list(storage.get_episodes(range(len(lengths))))
     assert len(storage_episodes) == len(lengths)
-    for ep, storage_ep in zip(episodes, storage_episodes):
+    for ep, storage_ep in zip(episodes, storage_episodes, strict=False):
         assert np.array_equal(ep.observations, storage_ep["observations"])
         assert np.array_equal(ep.actions, storage_ep["actions"])
         assert np.array_equal(ep.rewards, storage_ep["rewards"])
@@ -499,11 +499,35 @@ def test_image_jpeg_encoding_round_trip(tmp_dataset_dir, data_format, jpeg_encod
     assert storage.metadata["jpeg_encoding"] is jpeg_encoding
 
     storage_episodes = list(storage.get_episodes(range(n_episodes)))
-    for ep, storage_ep in zip(episodes, storage_episodes):
+    for ep, storage_ep in zip(episodes, storage_episodes, strict=False):
         obs = np.asarray(storage_ep["observations"])
         assert obs.shape == np.asarray(ep.observations).shape
         if not jpeg_encoding:
             assert np.array_equal(obs, np.asarray(ep.observations))
+
+
+@pytest.mark.parametrize("data_format", get_storage_keys())
+def test_jpeg_actions_round_trip(tmp_dataset_dir, data_format):
+    """The final observation has no corresponding image action."""
+    storage = MinariStorage.new(
+        data_path=tmp_dataset_dir,
+        observation_space=spaces.Discrete(3),
+        action_space=spaces.Box(0, 255, shape=(32, 32), dtype=np.uint8),
+        data_format=data_format,
+    )
+    actions = [np.full((32, 32), value, dtype=np.uint8) for value in (0, 255)]
+    episode = EpisodeBuffer(
+        observations=[0, 1, 2],
+        actions=actions,
+        rewards=[0.0, 1.0],
+        terminations=[False, True],
+        truncations=[False, False],
+    )
+    storage.update_episodes([episode])
+
+    stored = next(iter(MinariStorage.read(tmp_dataset_dir).get_episodes([0])))
+    np.testing.assert_array_equal(stored["observations"], [0, 1, 2])
+    np.testing.assert_allclose(stored["actions"], actions, atol=1)
 
 
 @pytest.mark.parametrize("data_format", get_storage_keys())
@@ -613,7 +637,7 @@ def test_apply(tmp_dataset_dir, data_format):
     episode_indices = [1, 3, 5]
     outs = storage.apply(f, episode_indices=episode_indices)
     assert len(episode_indices) == len(list(outs))
-    for i, result in zip(episode_indices, outs):
+    for i, result in zip(episode_indices, outs, strict=False):
         assert np.array(episodes[i].actions).sum() == result
 
 
@@ -708,7 +732,7 @@ def test_minari_get_dataset_size_from_collector_env(
     # Step the environment, DataCollector wrapper will do the data collection job
     env.reset(seed=42)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         done = False
         while not done:
             action = env.action_space.sample()  # User-defined policy function
@@ -760,7 +784,7 @@ def test_minari_get_dataset_size_from_buffer(
     observation, _ = env.reset(seed=seed, options=options)
     episode_buffer = EpisodeBuffer(observations=observation, seed=seed, options=options)
 
-    for episode in range(num_episodes):
+    for _episode in range(num_episodes):
         terminated = False
         truncated = False
 
@@ -829,7 +853,7 @@ def test_seed_change(tmp_dataset_dir, data_format):
     assert storage.total_episodes == len(seeds)
     episodes_metadata = storage.get_episode_metadata(range(len(episodes)))
     assert len(list(episodes_metadata)) == len(seeds)
-    for seed, ep_metadata in zip(seeds, episodes_metadata):
+    for seed, ep_metadata in zip(seeds, episodes_metadata, strict=False):
         assert ep_metadata.get("seed") == seed
 
 
@@ -871,7 +895,7 @@ def test_update_from_storage_selection(tmp_path, data_format, selection):
     assert target.total_steps == sum(len(episode["rewards"]) for episode in expected)
     actual = list(target.get_episodes(range(target.total_episodes)))
     assert len(actual) == len(expected)
-    for index, (result, original) in enumerate(zip(actual, expected)):
+    for index, (result, original) in enumerate(zip(actual, expected, strict=False)):
         assert result["id"] == index
         assert data_equivalence(result, {**original, "id": index})
     assert source.total_episodes == 3

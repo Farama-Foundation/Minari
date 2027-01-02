@@ -6,7 +6,8 @@ import secrets
 import shutil
 import tempfile
 import warnings
-from typing import Any, Callable, Dict, Optional, SupportsFloat, Type
+from collections.abc import Callable
+from typing import Any, SupportsFloat
 
 import gymnasium as gym
 import numpy as np
@@ -67,14 +68,14 @@ class DataCollector(gym.Wrapper):
     def __init__(
         self,
         env: gym.Env,
-        step_data_callback: Type[StepDataCallback] = StepDataCallback,
-        episode_metadata_callback: Type[
+        step_data_callback: type[StepDataCallback] = StepDataCallback,
+        episode_metadata_callback: type[
             EpisodeMetadataCallback
         ] = EpisodeMetadataCallback,
         record_infos: bool = False,
-        observation_space: Optional[gym.Space] = None,
-        action_space: Optional[gym.Space] = None,
-        data_format: Optional[str] = None,
+        observation_space: gym.Space | None = None,
+        action_space: gym.Space | None = None,
+        data_format: str | None = None,
         *,
         jpeg_encoding: bool = True,
     ):
@@ -121,7 +122,7 @@ class DataCollector(gym.Wrapper):
         self._action_space = action_space
 
         self._record_infos = record_infos
-        self._buffer: Optional[EpisodeBuffer] = None
+        self._buffer: EpisodeBuffer | None = None
         self._episode_id = 0
         self._reset_storage()
 
@@ -159,12 +160,14 @@ class DataCollector(gym.Wrapper):
         if not self._storage.observation_space.contains(step_data["observation"]):
             warnings.warn(
                 "Observation is not in observation space.\n"
-                f"Observation: {step_data['observation']}\nSpace: {self._storage.observation_space}"
+                f"Observation: {step_data['observation']}\nSpace: {self._storage.observation_space}",
+                stacklevel=2,
             )
         if not self._storage.action_space.contains(step_data["action"]):
             warnings.warn(
                 "Action is not in action space.\n"
                 f"Action: {step_data['action']}\nSpace: {self._storage.action_space}",
+                stacklevel=2,
             )
 
         assert self._buffer is not None
@@ -216,7 +219,8 @@ class DataCollector(gym.Wrapper):
         if not self._storage.observation_space.contains(step_data["observation"]):
             warnings.warn(
                 "Observation is not in observation space.\n"
-                f"Observation: {step_data['observation']}\nSpace: {self._storage.observation_space}"
+                f"Observation: {step_data['observation']}\nSpace: {self._storage.observation_space}",
+                stacklevel=2,
             )
 
         self._buffer = EpisodeBuffer(
@@ -267,17 +271,17 @@ class DataCollector(gym.Wrapper):
     def create_dataset(
         self,
         dataset_id: str,
-        eval_env: Optional[str | gym.Env | EnvSpec] = None,
-        algorithm_name: Optional[str] = None,
-        author: Optional[str | set] = None,
-        author_email: Optional[str | set] = None,
-        code_permalink: Optional[str] = None,
-        ref_min_score: Optional[float] = None,
-        ref_max_score: Optional[float] = None,
-        expert_policy: Optional[Callable[[ObsType], ActType]] = None,
+        eval_env: str | gym.Env | EnvSpec | None = None,
+        algorithm_name: str | None = None,
+        author: str | set | None = None,
+        author_email: str | set | None = None,
+        code_permalink: str | None = None,
+        ref_min_score: float | None = None,
+        ref_max_score: float | None = None,
+        expert_policy: Callable[[ObsType], ActType] | None = None,
         num_episodes_average_score: int = 100,
-        description: Optional[str] = None,
-        requirements: Optional[list] = None,
+        description: str | None = None,
+        requirements: list | None = None,
     ):
         """Create a Minari dataset using the data collected from stepping with a Gymnasium environment wrapped with a `DataCollector` Minari wrapper.
 
@@ -311,7 +315,7 @@ class DataCollector(gym.Wrapper):
 
         dataset_path = _generate_dataset_path(dataset_id)
         try:
-            metadata: Dict[str, Any] = _generate_dataset_metadata(
+            metadata: dict[str, Any] = _generate_dataset_metadata(
                 dataset_id,
                 copy.deepcopy(self.env.spec),
                 eval_env,
@@ -342,7 +346,9 @@ class DataCollector(gym.Wrapper):
         self._buffer = None
 
     def _save_to_disk(
-        self, path: str | os.PathLike, dataset_metadata: Dict[str, Any] = {}
+        self,
+        path: str | os.PathLike,
+        dataset_metadata: dict[str, Any] = {},  # noqa: B006
     ):
         """Save all in-memory buffer data and move temporary files to a permanent location in disk.
 
@@ -352,15 +358,15 @@ class DataCollector(gym.Wrapper):
         """
         self._flush_to_storage()
 
-        assert (
-            "observation_space" not in dataset_metadata.keys()
-        ), "'observation_space' is not allowed as an optional key."
-        assert (
-            "action_space" not in dataset_metadata.keys()
-        ), "'action_space' is not allowed as an optional key."
-        assert (
-            "env_spec" not in dataset_metadata.keys()
-        ), "'env_spec' is not allowed as an optional key."
+        assert "observation_space" not in dataset_metadata.keys(), (
+            "'observation_space' is not allowed as an optional key."
+        )
+        assert "action_space" not in dataset_metadata.keys(), (
+            "'action_space' is not allowed as an optional key."
+        )
+        assert "env_spec" not in dataset_metadata.keys(), (
+            "'env_spec' is not allowed as an optional key."
+        )
         self._storage.update_metadata(dataset_metadata)
 
         episode_metadata = self._storage.apply(self._episode_metadata_callback)

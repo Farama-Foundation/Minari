@@ -53,6 +53,10 @@ where only `dataset_id`, `total_episodes`, and `total_steps` are mandatory (with
 
 Before 0.5.4, Minari did not record `jpeg_encoding`. When this field is absent, Minari detects the encoding of each image field in each episode. This allows a dataset to contain both raw and JPEG episodes. For datasets labeled 0.4.0 through 0.5.2, Minari writes new episodes as raw arrays and preserves raw pixels when combining datasets. For 0.5.3, it keeps the JPEG default.
 
+When JPEG encoding is enabled, image observations and actions are stored with
+lossy compression. Set `jpeg_encoding=False` when collecting a dataset if exact
+pixel values matter, for example when actions are image masks.
+
 For each episode group the default metadata attributes are:
 
 | Metric | Type         | Description                                |

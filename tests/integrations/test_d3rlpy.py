@@ -8,7 +8,7 @@ import minari
 
 
 pytest.importorskip("d3rlpy")
-from d3rlpy.datasets import get_minari  # noqa: E402
+from d3rlpy.datasets import get_minari
 
 
 def test_d3rlpy(monkeypatch):
